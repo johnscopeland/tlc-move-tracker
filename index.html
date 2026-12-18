@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>TLC Move Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TLC Moves">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b2545">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>window.MT_API = 'https://script.google.com/macros/s/AKfycbx2-5MD3c9elsgIWrEiDsx8fhsexkmbWe2szxaMgT6m40HNum63Rxuy6NvCXpE7ywOH/exec';</script>
+<meta name="claude:search" content="A phone app for truck drivers to log trailer moves with big buttons: start a move, answer one question per screen, end the move. It includes a sample office spreadsheet view showing each move with billing math. Similar to a simple work order or trip log app.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* TLC branding: dark blue #0b2545 + red #c8102e, Barlow Condensed headings, Barlow body (matches TLC Trailer Inspection) */
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#e9ecf1, #0b1220); --card: light-dark(#fff, #141d2e); --ink: light-dark(#0f1a2b, #e8edf5);
+    --muted: light-dark(#5a6577, #9ba7b9); --line: light-dark(#d5dae2, #2a3851); --soft: light-dark(#f4f6f9, #1a2539);
+    --navy: #0b2545; --acc: light-dark(#0b2545, #a9c2ff); --red: #c8102e; --red-dark: #9e0c24; --ok: #1f7a4d;
+    --picked: light-dark(#e3eaf5, #1f3354); --warn: light-dark(#fff4c2, #3a3416);
+  }
+  :root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 19px/1.4 Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  input, select, textarea, button { font-family: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid #5b8cff; outline-offset: 2px; }
+  header { background: var(--navy); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 5; border-bottom: 4px solid var(--red); }
+  header .who { flex: 1; font-family: "Barlow Condensed", Barlow, sans-serif; font-weight: 700; font-size: 24px; line-height: 1.1; letter-spacing: .3px; }
+  header .who small { display: block; font-family: Barlow, sans-serif; font-weight: 500; font-size: 14px; opacity: .8; letter-spacing: 0; }
+  header button { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.4); border-radius: 8px; font-size: 16px; font-weight: 600; padding: 8px 12px; min-height: 44px; }
+  main { padding: 18px 16px 40px; max-width: 560px; margin: 0 auto; }
+  h1, h2, .brandmark { font-family: "Barlow Condensed", Barlow, sans-serif; }
+  h1 { font-size: 32px; font-weight: 700; margin: 6px 0 16px; line-height: 1.05; color: var(--acc); }
+  h2 { font-size: 18px; margin: 24px 0 10px; color: var(--red); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  p.hint { color: var(--muted); font-size: 16px; margin: -8px 0 16px; }
+  .big { display: block; width: 100%; border: 0; border-radius: 12px; color: #fff; font-family: "Barlow Condensed", Barlow, sans-serif;
+    font-size: 34px; font-weight: 700; padding: 26px 16px; margin: 0 0 14px; letter-spacing: .04em; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  .big small { display: block; font-family: Barlow, sans-serif; font-size: 16px; font-weight: 500; margin-top: 4px; opacity: .9; letter-spacing: 0; }
+  .big:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .big.go { background: light-dark(#0b2545, #1d4e89); } .big.go:active { background: #061a33; }
+  .big.stop { background: var(--red); } .big.stop:active { background: var(--red-dark); }
+  .big.navy { background: var(--navy); }
+  .big:disabled { opacity: .6; }
+  .opts { display: grid; gap: 10px; }
+  .opts.two { grid-template-columns: 1fr 1fr; }
+  .opt { width: 100%; text-align: left; background: var(--card); color: var(--ink); border: 1.5px solid var(--line);
+    border-radius: 10px; font-size: 21px; font-weight: 600; padding: 18px 16px; min-height: 64px; }
+  .opts.two .opt { text-align: center; font-size: 23px; padding: 24px 10px; }
+  .opt:active { background: var(--picked); }
+  .opt.sel { border-color: var(--navy); background: var(--picked); box-shadow: inset 0 0 0 1.5px var(--navy); }
+  .opt.yes { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); } .opt.no { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+  .opt.other { color: var(--acc); font-weight: 600; border-style: dashed; }
+  label.f { display: block; font-size: 16px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+  input[type=text], input[type=number], input[type=date], input[type=time], input[type=tel], textarea {
+    width: 100%; font-size: 26px; padding: 12px 14px; min-height: 56px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+  textarea { font-size: 19px; min-height: 110px; }
+  input.bignum { font-size: 40px; font-weight: 700; letter-spacing: 2px; min-height: 76px; text-align: center; font-family: 'Barlow Condensed', 'Barlow', sans-serif; }
+  input:focus, textarea:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, #5b8cff 35%, transparent); }
+  .row { display: flex; gap: 12px; } .row > * { flex: 1; }
+  .next { margin-top: 22px; }
+  .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .back { background: none; border: 0; color: var(--acc); font-size: 18px; font-weight: 600; padding: 8px 0; min-height: 44px; }
+  .dots { display: flex; gap: 5px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: block; }
+  .dots i.on { background: var(--red); }
+  .card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--red); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .card .t { font-family: "Barlow Condensed", Barlow, sans-serif; font-weight: 700; font-size: 25px; line-height: 1.1; color: var(--acc); }
+  .card .s { color: var(--muted); font-size: 16px; margin: 4px 0 12px; }
+  .card .big { font-size: 28px; padding: 18px 12px; margin: 0; }
+  .sum { width: 100%; border-collapse: collapse; font-size: 17px; background: var(--card); border-radius: 12px; overflow: hidden; }
+  .sum td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .sum td:first-child { color: var(--muted); width: 42%; font-weight: 600; }
+  .err { background: color-mix(in srgb, var(--red) 12%, var(--card)); color: light-dark(#8c1d18, #ffb4b4); border-left: 4px solid var(--red); border-radius: 8px; padding: 12px 14px; font-size: 17px; margin: 10px 0; }
+  .ok { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: light-dark(#0d652d, #9be3b8); border-left: 4px solid var(--ok); border-radius: 8px; padding: 14px; font-size: 19px; font-weight: 600; margin: 0 0 16px; }
+  .pending { background: var(--warn); border-radius: 8px; padding: 10px 14px; font-size: 16px; margin: 0 0 14px; }
+  .preview { background: #334155; color: #fff; text-align: center; font-size: 14px; padding: 6px 10px; }
+  .pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+  .pinpad button { font-size: 30px; font-weight: 700; padding: 16px 0; min-height: 64px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+  .pinshow { text-align: center; font-size: 40px; letter-spacing: 18px; min-height: 56px; margin-top: 10px; color: var(--acc); }
+  .brandmark { text-align: center; margin: 22px 0 4px; }
+  .brandmark b { display: inline-block; background: var(--navy); color: #fff; font-size: 44px; font-weight: 700; letter-spacing: 2px; padding: 4px 18px; border-radius: 8px; border-bottom: 5px solid var(--red); }
+  .brandmark span { display: block; font-size: 26px; font-weight: 700; color: var(--acc); margin-top: 10px; }
+  .photo { display: block; width: 100%; text-align: center; background: var(--card); border: 1.5px dashed var(--line);
+    border-radius: 8px; padding: 18px; font-size: 21px; font-weight: 600; color: var(--acc); }
+  .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; } .thumbs img { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; }
+  .link { background: none; border: 0; color: var(--acc); text-decoration: underline; font-size: 17px; padding: 6px 0; }
+  .center { text-align: center; }
+  .spin { text-align: center; padding: 60px 0; color: var(--muted); }
+  .hide { display: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="previewBar" class="preview hide">DRAFT PREVIEW. Nothing is saved. 
+  <a href="#" style="color:#fff;font-weight:700" onclick="Mock.sheet();return false">See the office Sheet</a></div>
+<header id="hdr" class="hide">
+  <div class="who" id="hdrWho"></div>
+  <button id="hdrBtn" onclick="App.home()">Home</button>
+</header>
+<main id="main"><div class="spin">Loading…</div></main>
+
+<script>
+/* =====================================================================
+   Move Tracker phone app.
+   The question screens are listed in START_STEPS and END_STEPS below,
+   so changing what drivers see is mostly editing those two lists.
+   ===================================================================== */
+
+// MT_API is set only in the copy hosted on its own web address (see SETUP.md).
+var API_URL = window.MT_API || '';
+var IS_PREVIEW = !API_URL && (typeof google === 'undefined' || !google.script);
+var STORE = {
+  get: function (k, d) { try { var v = localStorage.getItem('mt_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: function (k, v) { try { localStorage.setItem('mt_' + k, JSON.stringify(v)); } catch (e) {} },
+  del: function (k) { try { localStorage.removeItem('mt_' + k); } catch (e) {} }
+};
+
+/* ---------- talking to the Sheet (with a retry queue for bad signal) ---------- */
+
+function call(fn, args) {
+  return new Promise(function (resolve, reject) {
+    if (IS_PREVIEW) { setTimeout(function () { try { resolve(Mock[fn].apply(null, args)); } catch (e) { reject(e); } }, 350); return; }
+    if (API_URL) {
+      // text/plain keeps this a "simple" request, so no Google sign-in or cookies are involved.
+      fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
+        .then(function (res) { return res.json(); })
+        .then(function (j) { if (j && j.ok) resolve(j.result); else reject(new Error((j && j.error) || 'No answer')); },
+              function (e) { reject(new Error('Network: ' + ((e && e.message) || e))); });
+      return;
+    }
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (e) { reject(e); });
+    r[fn].apply(r, args);
+  });
+}
+function appMsg(e) {
+  var m = String((e && e.message) || e || '');
+  var i = m.indexOf('APP:');
+  return i >= 0 ? m.slice(i + 4) : null; // null = not our message, probably network
+}
+
+var Queue = {
+  items: function () { return STORE.get('queue', []); },
+  add: function (fn, args) { var q = this.items(); q.push({ fn: fn, args: args }); STORE.set('queue', q); },
+  busy: false,
+  flush: function () {
+    var self = this;
+    if (self.busy || !self.items().length) return Promise.resolve();
+    self.busy = true;
+    var step = function () {
+      var q = self.items();
+      if (!q.length) { self.busy = false; return Promise.resolve(); }
+      return call(q[0].fn, [App.pin].concat(q[0].args)).then(function () {
+        q = self.items(); q.shift(); STORE.set('queue', q); return step();
+      }, function (e) {
+        self.busy = false;
+        if (appMsg(e)) { q = self.items(); q.shift(); STORE.set('queue', q); } // real error, drop it
+      });
+    };
+    return step();
+  }
+};
+/** Saves now if there is signal, otherwise keeps it on the phone and retries. */
+function save(fn, args) {
+  return call(fn, [App.pin].concat(args)).then(function () { return 'saved'; }, function (e) {
+    var m = appMsg(e);
+    if (m) throw new Error(m);
+    Queue.add(fn, args);
+    return 'queued';
+  });
+}
+window.addEventListener('online', function () { Queue.flush(); });
+setInterval(function () { Queue.flush(); }, 30000);
+
+/* ---------- small helpers ---------- */
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmtTime(ms) { if (!ms) return ''; var d = new Date(ms); var h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM'); }
+function fmtDay(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); }
+function fmtMiles(n) { return n || n === 0 ? Number(n).toLocaleString('en-US') : ''; }
+function money(n) { return n || n === 0 ? '$' + Number(n).toFixed(2) : ''; }
+function newId() { var d = new Date(); var p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return 'M' + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(); }
+function capMin() { return (App.data && App.data.maxPauseMin) || 30; }
+/** Minutes of a pause that count: never more than the cap (the clock restarts by itself after that). */
+function pauseCounted(pausedAt, until) { return pausedAt ? Math.min(capMin(), Math.max(0, Math.round((until - pausedAt) / 60000))) : 0; }
+function isPausedNow(m) { return !!m.pausedAt && Date.now() - m.pausedAt < capMin() * 60000; }
+function pausedTotal(m, end) { return (m.pausedMin || 0) + pauseCounted(m.pausedAt, end); }
+function workedHours(m, end) { return Math.round(((end - m.start) / 36e5 - pausedTotal(m, end) / 60) * 100) / 100; }
+function alertBox(msg) { $('main').insertAdjacentHTML('afterbegin', '<div class="err">' + esc(msg) + '</div>'); }
+var JOBS = { 'Drop off': 'Drop off a trailer', 'Pick up': 'Pick up a trailer', 'Swap': 'Swap (drop one, bring one back)' };
+function jobOf(label) { for (var k in JOBS) if (JOBS[k] === label || k === label) return k; return label; }
+/* Trailer lookup. Typed "5303" also finds "EZZ 5303"; "5322" finds "5322R" only as a suggestion. */
+function digits(t) { return String(t || '').replace(/\D/g, ''); }
+function trailerKey(t) {
+  var all = App.data.trailerInfo || {}, v = String(t || '').trim().toUpperCase();
+  if (all[v]) return v;
+  var dv = digits(v), hits = Object.keys(all).filter(function (k) { return dv && digits(k) === dv && !/[A-Z]$/.test(k); });
+  return hits.length === 1 ? hits[0] : '';
+}
+function trailerInfo(t) { var k = trailerKey(t); return k ? App.data.trailerInfo[k] : undefined; }
+/** Up to 6 trailers whose number contains what was typed, best matches first. */
+function trailerMatches(typed, skip) {
+  var dv = digits(typed), up = String(typed || '').trim().toUpperCase();
+  if (!dv && !up) return [];
+  var keys = Object.keys(App.data.trailerInfo || {}).concat(App.data.trailers || []), seen = {}, out = [];
+  keys.forEach(function (k) {
+    if (seen[k] || k === skip) return; seen[k] = 1;
+    var kd = digits(k), score = k === up ? 0 : kd === dv ? 1 : kd.indexOf(dv) === 0 ? 2 : (dv.length >= 2 && kd.indexOf(dv) > 0) ? 3 : -1;
+    if (score >= 0) out.push([score, k]);
+  });
+  out.sort(function (a, b) { return a[0] - b[0] || a[1].length - b[1].length || (a[1] < b[1] ? -1 : 1); });
+  return out.slice(0, 6).map(function (x) { return x[1]; });
+}
+/** From / To are filled in from the job and the customer's usual place, so drivers are not asked. */
+function route(job, customer) {
+  var yard = App.data.yard || 'TLC yard', place = (App.data.custLoc || {})[customer] || customer || '';
+  if (job === 'Pick up') return { from: place, to: yard };
+  if (job === 'Swap') return { from: yard, to: place + ' and back' };
+  return { from: yard, to: place };
+}
+
+/* ---------- the question screens ----------
+   type: choice (tap one), yesno, number, money, form (boxes + photo)
+   when(d, move): only ask if this returns true
+   options(d, move): the buttons; other: adds "type something else"
+   Changing what drivers see is mostly editing these two lists.
+*/
+var START_STEPS = [
+  { key: 'truck', ask: 'Which truck are you in?', type: 'choice', options: function () { return App.data.trucks; }, other: 'Different truck #', otherType: 'tel',
+    when: function () { return !App.truck; } },
+  { key: 'job', ask: "What's the job?", type: 'choice', options: function () { return [JOBS['Drop off'], JOBS['Pick up'], JOBS['Swap']]; },
+    when: function (d) { return !d._sameJob; } },
+  { key: 'trailer', ask: function (d) { return d.job === 'Pick up' ? 'Trailer # you are picking up' : 'Trailer # you are dropping off'; },
+    hint: function (d) { return d.job === 'Swap' ? "Just the one you are dropping. You'll add the one you bring back once you know it." : ''; },
+    type: 'trailer', recent: function () { return App.data.trailers.slice(0, 4); } },
+  { key: 'isReefer', ask: 'Is it a reefer?', type: 'yesno',
+    hint: function (d) { return trailerInfo(d.trailer) ? 'Our list has two trailers numbered ' + d.trailer + ', so tell us which kind.' : "This trailer isn't on our list, so tell us once."; },
+    when: function (d) { var ti = trailerInfo(d.trailer); return !ti || ti.reefer === null; } },
+  { key: 'customer', ask: 'Customer', type: 'choice', options: function () { return App.data.customers; }, other: 'Other customer',
+    when: function (d) { return !d._sameJob; } }
+];
+
+var END_STEPS = [
+  { key: 'endMiles', ask: 'Ending miles', type: 'number',
+    hint: function (d, m) { return m.startMiles ? 'You started at ' + fmtMiles(m.startMiles) + ' (Truck ' + m.truck + ').' : 'Type what the odometer says now.'; },
+    check: function (d, m) {
+      var v = Number(d.endMiles), s = Number(m.startMiles || 0);
+      if (!v) return 'Type the ending miles.';
+      if (s && v <= s) return 'That is lower than your starting miles (' + fmtMiles(s) + '). Check the odometer.';
+      if (s && v - s > App.data.maxMiles && !d._milesOk) { d._milesOk = true; return 'That is ' + fmtMiles(v - s) + ' miles. If that is right, tap Next again.'; }
+    } },
+  { key: 'returnTrailer', ask: 'Trailer # you brought back', type: 'trailer', when: function (d, m) { return m.job === 'Swap' && !m.returnTrailer; },
+    recent: function (d, m) { return App.data.trailers.filter(function (t) { return t !== m.trailer; }).slice(0, 4); } },
+  { key: 'tollCount', ask: 'How many tolls?', hint: 'Just count them. The office gets the dollars from the toll account.', type: 'choice', grid: 3,
+    options: function () { return ['None', '1', '2', '3', '4+']; } },
+  { key: 'fuelFor', ask: 'Did you buy fuel?', type: 'choice',
+    options: function (d, m) { return m.isReefer ? ['No', 'Yes, my truck', 'Yes, the reefer'] : ['No', 'Yes, my truck']; } },
+  { key: 'fuel', ask: function (d) { return d.fuelFor === 'Yes, the reefer' ? 'Reefer fuel you bought' : 'Fuel you bought'; }, type: 'form',
+    when: function (d) { return d.fuelFor && d.fuelFor !== 'No'; },
+    fields: [{ key: 'fuelCost', label: 'Total $', input: 'decimal', need: true }], photo: 'Receipt' },
+  { key: 'damage', ask: 'Anything wrong with the truck or trailer?', hint: 'Lights, tires, dents, anything.', type: 'yesno' },
+  { key: 'damageInfo', ask: 'What happened?', type: 'form', when: function (d) { return d.damage; },
+    hint: 'Take a photo. For the note you can tap the microphone on the keyboard and just talk.',
+    fields: [{ key: 'damageNote', label: 'Short note (optional)', input: 'note' }], photo: 'Damage' }
+];
+
+/* Job could not be done (trailer rejected, not ready...). Asked from the End review screen, so it adds no taps normally. */
+var NOT_DONE = { 'Drop off': 'Not delivered', 'Pick up': 'Not picked up', 'Swap': 'Swap not done' };
+var NOT_DONE_ASK = { 'Drop off': "Couldn't drop it off? (rejected, not ready…)", 'Pick up': "Couldn't pick it up? (not ready, not there…)",
+  'Swap': "Swap didn't happen? (rejected, not ready…)" };
+var NOT_DONE_WHY = ['Customer rejected it', 'Not ready / not loaded', "Closed / couldn't get in"];
+
+/* ---------- the app ---------- */
+
+var App = {
+  pin: STORE.get('pin', ''),
+  truck: STORE.get('truck', ''),
+  data: null,
+  flow: null,      // { kind: 'start'|'end'|'truck', steps, i, d, move, history, atReview }
+  photos: [],      // [{kind, dataUrl}]
+  flash: '',
+
+  boot: function () {
+    if (IS_PREVIEW) $('previewBar').classList.remove('hide');
+    if (!App.pin) return App.pinScreen();
+    App.load();
+  },
+
+  load: function (msg) {
+    $('main').innerHTML = '<div class="spin">Loading…</div>';
+    Queue.flush().then(function () { return call('getBootstrap', [App.pin]); }).then(function (data) {
+      App.data = data;
+      if (msg) App.flash = msg;
+      App.home();
+    }, function (e) {
+      var m = appMsg(e);
+      if (m && /PIN/.test(m)) { STORE.del('pin'); App.pin = ''; return App.pinScreen(m); }
+      $('main').innerHTML = '<h1>No signal</h1><div class="err">' + esc(m || 'Could not reach the office Sheet.') +
+        '</div><button class="big navy" onclick="App.load()">Try again</button>';
+    });
+  },
+
+  pinScreen: function (err) {
+    $('hdr').classList.add('hide');
+    var pin = '';
+    var draw = function () { $('pinShow').textContent = pin.replace(/./g, '●') || ' '; };
+    $('main').innerHTML = '<div class="brandmark"><b>TLC</b><span>Move Tracker</span></div><p class="hint center" style="margin:0">Type your PIN</p>' +
+      (err ? '<div class="err center">' + esc(err) + '</div>' : '') +
+      '<div class="pinshow" id="pinShow"> </div><div class="pinpad" id="pad"></div>';
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].forEach(function (k) {
+      var b = document.createElement('button'); b.textContent = k;
+      if (k === 'OK') { b.style.background = 'var(--red)'; b.style.color = '#fff'; b.style.borderColor = 'var(--red)'; }
+      b.onclick = function () {
+        if (k === '⌫') pin = pin.slice(0, -1);
+        else if (k === 'OK') { if (pin.length >= 4) { App.pin = pin; STORE.set('pin', pin); App.load(); } return; }
+        else if (pin.length < 6) pin += k;
+        draw();
+      };
+      $('pad').appendChild(b);
+    });
+  },
+
+  header: function () {
+    $('hdr').classList.remove('hide');
+    $('hdrWho').innerHTML = 'TLC Move Tracker<small>' + esc(App.data.user.name) + ' · ' + (App.truck ? 'Truck ' + esc(App.truck) : 'No truck picked') + '</small>';
+  },
+
+  home: function () {
+    App.flow = null;
+    $('main').style.maxWidth = '';
+    App.header();
+    $('hdrBtn').textContent = 'Menu'; $('hdrBtn').onclick = App.menu;
+    var open = App.openMoves();
+    var h = '';
+    if (App.flash) { h += '<div class="ok">' + esc(App.flash) + '</div>'; App.flash = ''; }
+    var q = Queue.items().length;
+    if (q) h += '<div class="pending">' + q + ' save' + (q > 1 ? 's' : '') + ' waiting for signal. They will send by themselves.</div>';
+
+    if (open.length) {
+      h += '<h2>Move in progress</h2>';
+      open.forEach(function (m) {
+        var paused = isPausedNow(m);
+        var autoBack = m.pausedAt && !paused; // pause ran past the cap, clock restarted by itself
+        h += '<div class="card"><div class="t">Trailer ' + esc(m.trailer || '?') + ' · ' + esc(m.customer || '') + '</div>' +
+          '<div class="s">' + esc(m.job || '') + ': ' + esc(m.from || '') + ' → ' + esc(m.to || '') + '<br>Started ' + fmtDay(m.start) + ' at ' + fmtTime(m.start) +
+          (App.data.user.role === 'Office' && m.driver !== App.data.user.name ? ' · ' + esc(m.driver) : '') + '</div>' +
+          (paused
+            ? '<div class="pending"><b>Paused</b> since ' + fmtTime(m.pausedAt) + '. The clock starts again by itself at ' + fmtTime(m.pausedAt + capMin() * 60000) + '.</div>' +
+              '<button class="big go" onclick="App.pause(\'' + esc(m.id) + '\', false)">RESUME<small>Tap when you are back on the road</small></button>'
+            : (autoBack ? '<div class="pending">The fuel pause ended by itself after ' + capMin() + ' minutes.</div>' : '') +
+              '<button class="big stop" onclick="App.endMove(\'' + esc(m.id) + '\')">END MOVE<small>Tap when you are back</small></button>' +
+              '<button class="opt other" style="text-align:center;margin-top:10px" onclick="App.pause(\'' + esc(m.id) + '\', true)">Pause clock for refueling</button>' +
+              (m.job === 'Swap' ? '<button class="opt other" style="text-align:center;margin-top:10px" onclick="App.addReturn(\'' + esc(m.id) + '\')">' +
+                (m.returnTrailer ? 'Bringing back ' + esc(m.returnTrailer) + '<br><span style="font-weight:500;font-size:17px">Tap to change</span>' : 'Add the trailer you are bringing back') + '</button>' : '') +
+              '<button class="link" style="display:block;margin:12px auto 0" onclick="App.changeTrailer(\'' + esc(m.id) + '\')">' + (m.job === 'Swap' ? 'Trailer # you dropped changed?' : 'Trailer # changed?') + '</button>') +
+          (pausedTotal(m, Date.now()) ? '<div class="s" style="margin:8px 0 0">Paused ' + pausedTotal(m, Date.now()) + ' min so far</div>' : '') + '</div>';
+      });
+      h += '<h2>Start another</h2>';
+    }
+    h += '<button class="big go" onclick="App.startMove()">START MOVE<small>Tap when you leave</small></button>';
+    var last = App.data.lastJob;
+    if (last && last.customer && !open.length) {
+      h += '<button class="opt other" style="text-align:center" onclick="App.startMove(true)">Same job as last time<br><span style="font-weight:500;font-size:17px">' +
+        esc(last.job) + ' · ' + esc(last.customer) + '</span></button>';
+    }
+    $('main').innerHTML = h;
+  },
+
+  menu: function () {
+    $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.home;
+    $('main').innerHTML = '<h1>Menu</h1>' +
+      '<button class="opt" onclick="App.pickTruck()">Change truck' + (App.truck ? ' (now ' + esc(App.truck) + ')' : '') + '</button><br><br>' +
+      '<button class="opt" onclick="App.load(\'Up to date\')">Refresh</button><br><br>' +
+      '<button class="opt" onclick="App.signOut()">Sign out (different person)</button>' +
+      '<p class="hint" style="margin-top:24px">Version ' + esc(App.data.version) + '</p>';
+  },
+
+  /** Trailer switched at the customer: pick the new trailer #, the move keeps going. */
+  changeTrailer: function (id) {
+    var m = App.openMoves().filter(function (x) { return x.id === id; })[0];
+    if (!m) return App.home();
+    App.flow = { kind: 'trailerFix', steps: [Object.assign({}, START_STEPS[2], { ask: 'What is the new trailer #?', hint: 'Was ' + m.trailer + '.' }), START_STEPS[3]], i: -1, history: [], move: m,
+      d: { id: id, job: m.job, truck: m.truck } };
+    App.next();
+  },
+
+  saveTrailerFix: function () {
+    var f = App.flow, d = f.d, m = f.move, was = m.trailer;
+    if (!d.trailer || d.trailer === was) { App.flash = 'Trailer # not changed.'; return App.home(); }
+    var reefer = !!d.isReefer, now = d.trailer;
+    var apply = function (x) { if (x.id !== d.id) return; if (!x.trailerWas) x.trailerWas = was; x.trailer = now; x.isReefer = reefer; };
+    save('changeTrailer', [d.id, now, reefer]).then(function () {
+      (App.data.open || []).forEach(apply);
+      STORE.set('queue', Queue.items().map(function (q) { if (q.fn === 'startMove') apply(q.args[0]); return q; }));
+      App.flash = 'Trailer changed from ' + was + ' to ' + now + '.';
+      App.home();
+    }, function (e) { alertBox(e.message); });
+  },
+
+  /** Swap: the trailer coming back is often only known at the customer. Optional; END MOVE asks if it is still blank. */
+  addReturn: function (id) {
+    var m = App.openMoves().filter(function (x) { return x.id === id; })[0];
+    if (!m) return App.home();
+    App.flow = { kind: 'returnFix', steps: [Object.assign({}, END_STEPS[1], { ask: 'Trailer # you are bringing back', when: null,
+      hint: m.returnTrailer ? 'Now ' + m.returnTrailer + '.' : 'You can change it until you end the move.' })], i: -1, history: [], move: m, d: { id: id } };
+    App.next();
+  },
+
+  saveReturn: function () {
+    var d = App.flow.d, t = d.returnTrailer;
+    if (!t) return App.home();
+    var apply = function (x) { if (x.id === d.id) x.returnTrailer = t; };
+    save('setReturnTrailer', [d.id, t]).then(function () {
+      (App.data.open || []).forEach(apply);
+      STORE.set('queue', Queue.items().map(function (q) { if (q.fn === 'startMove') apply(q.args[0]); return q; }));
+      App.flash = 'Bringing back trailer ' + t + '.';
+      App.home();
+    }, function (e) { alertBox(e.message); });
+  },
+
+  pickTruck: function () {
+    App.flow = { kind: 'truck', steps: [START_STEPS[0]], i: 0, d: {}, history: [] };
+    App.show();
+  },
+
+  signOut: function () { STORE.del('pin'); STORE.del('truck'); App.pin = ''; App.truck = ''; App.pinScreen(); },
+
+  /** Pause or resume the clock on an open move (refueling). A pause counts at most the cap (30 min). */
+  pause: function (id, pausing) {
+    var now = Date.now();
+    var apply = function (x) {
+      if (x.id !== id) return;
+      if (x.pausedAt) { x.pausedMin = (x.pausedMin || 0) + pauseCounted(x.pausedAt, now); x.pausedAt = null; }
+      if (pausing) x.pausedAt = now;
+    };
+    save(pausing ? 'pauseMove' : 'resumeMove', [id, now]).then(function () {
+      (App.data.open || []).forEach(apply);
+      STORE.set('queue', Queue.items().map(function (q) { if (q.fn === 'startMove') apply(q.args[0]); return q; }));
+      App.flash = pausing ? 'Clock paused at ' + fmtTime(now) + '. Tap RESUME when you are done fueling.' : 'Clock running again.';
+      App.home();
+    }, function (e) { alertBox(e.message); });
+  },
+
+  openMoves: function () {
+    var list = (App.data.open || []).slice();
+    Queue.items().forEach(function (it) {
+      if (it.fn === 'startMove' && !list.some(function (m) { return m.id === it.args[0].id; })) list.push(it.args[0]);
+      if (it.fn === 'endMove') list = list.filter(function (m) { return m.id !== it.args[0].id; });
+    });
+    return list.sort(function (a, b) { return a.start - b.start; });
+  },
+
+  /** START tapped. If this driver still has a move open, ask about it first. */
+  startMove: function (same) {
+    var mine = App.openMoves().filter(function (m) { return m.driver === App.data.user.name || !m.driver; });
+    if (mine.length && App.data.user.role !== 'Office' && !App._skipOpenCheck) {
+      var m = mine[0];
+      App.header();
+      $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.home;
+      $('main').innerHTML = '<h1>Did you finish the ' + esc(m.customer || '') + ' move?</h1>' +
+        '<p class="hint">Trailer ' + esc(m.trailer) + ', started ' + fmtDay(m.start) + ' at ' + fmtTime(m.start) + '.</p>' +
+        '<div class="opts"><button class="opt" id="bEndIt">Yes, end it now</button><button class="opt" id="bKeep">No, it is still going. Start a new one too</button></div>';
+      $('bEndIt').onclick = function () { App.endMove(m.id); };
+      $('bKeep').onclick = function () { App._skipOpenCheck = true; App.startMove(same); App._skipOpenCheck = false; };
+      return;
+    }
+    App.photos = [];
+    var d = { id: newId(), start: Date.now(), truck: App.truck };
+    if (same && App.data.lastJob) { d.job = App.data.lastJob.job; d.customer = App.data.lastJob.customer; d._sameJob = true; }
+    App.flow = { kind: 'start', steps: START_STEPS, i: -1, history: [], d: d };
+    App.next();
+  },
+
+  endMove: function (id) {
+    var m = App.openMoves().filter(function (x) { return x.id === id; })[0];
+    if (!m) return App.home();
+    App.photos = [];
+    App.flow = { kind: 'end', steps: END_STEPS, i: -1, history: [], move: m, d: { id: id, end: Date.now(), returnTrailer: m.returnTrailer || '' } };
+    App.next();
+  },
+
+  /** Go to the next question that applies. */
+  next: function () {
+    var f = App.flow;
+    if (f.i >= 0) f.history.push(f.i);
+    var i = f.i + 1;
+    while (i < f.steps.length && f.steps[i].when && !f.steps[i].when(f.d, f.move)) i++;
+    if (i >= f.steps.length) return f.kind === 'trailerFix' ? App.saveTrailerFix() : f.kind === 'returnFix' ? App.saveReturn() : App.review();
+    f.i = i;
+    App.show();
+  },
+
+  back: function () {
+    var f = App.flow;
+    f.atReview = false;
+    if (!f.history.length) return App.home();
+    f.i = f.history.pop();
+    App.show();
+  },
+
+  /** Cancel asks first, so one stray tap can't throw away a move. */
+  cancel: function () {
+    var f = App.flow;
+    if (!f || f.kind === 'truck' || f.kind === 'trailerFix' || f.kind === 'returnFix') return App.home();
+    $('main').innerHTML = '<h1>Throw away this ' + (f.kind === 'start' ? 'new move' : 'ending') + '?</h1>' +
+      '<p class="hint">' + (f.kind === 'start' ? 'Nothing has been saved yet.' : 'The move stays open. You can end it later.') + '</p>' +
+      '<div class="opts"><button class="big go" id="bKeep">No, keep going</button><button class="opt no" id="bToss" style="text-align:center">Yes, throw it away</button></div>';
+    $('bKeep').onclick = function () { f.atReview ? App.review() : App.show(); };
+    $('bToss').onclick = function () { App.home(); };
+  },
+
+  setCancel: function () { $('hdrBtn').textContent = 'Cancel'; $('hdrBtn').onclick = App.cancel; },
+
+  show: function (err) {
+    var f = App.flow, s = f.steps[f.i], d = f.d;
+    App.header();
+    App.setCancel();
+    var ask = typeof s.ask === 'function' ? s.ask(d, f.move) : s.ask;
+    var hint = typeof s.hint === 'function' ? s.hint(d, f.move) : s.hint;
+    var dots = '';
+    var total = f.steps.filter(function (x) { return !x.when || x.when(d, f.move); }).length + 1;
+    for (var k = 0; k < Math.min(total, 10); k++) dots += '<i class="' + (k <= f.history.length ? 'on' : '') + '"></i>';
+    var h = '<div class="nav"><button class="back" onclick="App.back()">‹ Back</button><div class="dots">' + dots + '</div></div>' +
+      '<h1>' + esc(ask) + '</h1>' + (hint ? '<p class="hint">' + esc(hint) + '</p>' : '') + (err ? '<div class="err">' + esc(err) + '</div>' : '');
+
+    if (s.type === 'choice') {
+      var opts = s.options(d, f.move) || [];
+      h += '<div class="opts' + (s.two ? ' two' : '') + '"' + (s.grid ? ' style="grid-template-columns:repeat(' + s.grid + ',1fr)"' : '') + '>';
+      opts.forEach(function (o) {
+        var tag = s.key === 'trailer' && trailerInfo(o) && trailerInfo(o).reefer ? ' <span style="color:var(--red);font-size:15px">REEFER</span>' : '';
+        h += '<button class="opt' + (d[s.key] === o || d[s.key] === jobOf(o) ? ' sel' : '') + '" data-v="' + esc(o) + '"' + (s.grid ? ' style="text-align:center"' : '') + '>' + esc(o) + tag + '</button>';
+      });
+      if (s.other) h += '<button class="opt other" data-other="1">+ ' + esc(s.other) + '</button>';
+      h += '</div>';
+      $('main').innerHTML = h;
+      Array.prototype.forEach.call(document.querySelectorAll('.opt'), function (b) {
+        b.onclick = function () {
+          if (b.getAttribute('data-other')) return App.typeOther(s);
+          App.answer(s.key, b.getAttribute('data-v'));
+        };
+      });
+      return;
+    }
+    if (s.type === 'trailer') {
+      // Big number pad keyboard; matching trailers show up as you type.
+      h += '<input id="tIn" class="bignum" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Type the number" value="' + esc(d[s.key] || '') + '">' +
+        '<div id="tList" class="opts" style="margin-top:12px"></div>' +
+        '<button class="link" id="tAbc" style="margin-top:10px">Number has letters? Use the full keyboard</button>';
+      $('main').innerHTML = h;
+      var inp = $('tIn'), skip = s.key === 'returnTrailer' && f.move ? f.move.trailer : '';
+      var draw = function () {
+        var v = inp.value.trim(), list = v ? trailerMatches(v, skip) : s.recent(d, f.move), exact = v && list.indexOf(v.toUpperCase()) >= 0;
+        var tag = function (t) { var ti = trailerInfo(t); return ti && ti.reefer ? ' <span style="color:var(--red);font-size:15px">REEFER</span>' : ''; };
+        var hh = (!v && list.length ? '<div class="s" style="margin:0">Recent</div>' : '') +
+          list.map(function (t) { return '<button class="opt" data-v="' + esc(t) + '">' + esc(t) + tag(t) + '</button>'; }).join('');
+        if (v && !exact) hh += '<button class="opt other" data-v="' + esc(v) + '">Use ' + esc(v) + (list.length ? '' : ' (not on our list)') + '</button>';
+        $('tList').innerHTML = hh;
+        Array.prototype.forEach.call(document.querySelectorAll('#tList .opt'), function (b) {
+          b.onclick = function () { App.answer(s.key, b.getAttribute('data-v')); };
+        });
+      };
+      inp.oninput = draw;
+      inp.onkeydown = function (e) { if (e.key === 'Enter') { var v = inp.value.trim(); if (v) App.answer(s.key, trailerKey(v) || v); } };
+      $('tAbc').onclick = function () { inp.setAttribute('inputmode', 'text'); inp.removeAttribute('pattern'); inp.setAttribute('autocapitalize', 'characters'); inp.blur(); inp.focus(); };
+      draw();
+      inp.focus();
+      return;
+    }
+    if (s.type === 'yesno') {
+      h += '<div class="opts two"><button class="opt no" id="bNo">' + esc(s.no || 'No') + '</button><button class="opt yes" id="bYes">' + esc(s.yes || 'Yes') + '</button></div>';
+      $('main').innerHTML = h;
+      $('bNo').onclick = function () { App.answer(s.key, false); };
+      $('bYes').onclick = function () { App.answer(s.key, true); };
+      return;
+    }
+    if (s.type === 'number') {
+      var v = d[s.key] !== undefined ? d[s.key] : '';
+      h += '<input id="in" type="text" inputmode="numeric" autocomplete="off" value="' + esc(v) + '">' +
+        '<button class="big go next" id="bNext">Next</button>';
+      $('main').innerHTML = h;
+      var inp = $('in');
+      if (!v) inp.focus();
+      $('bNext').onclick = function () {
+        var raw = inp.value.replace(/[$,\s]/g, '');
+        if (raw === '' || isNaN(Number(raw))) return App.show('Type a number.');
+        d[s.key] = raw;
+        var bad = s.check && s.check(d, f.move);
+        if (bad) return App.show(bad);
+        App.next();
+      };
+      return;
+    }
+    if (s.type === 'form') {
+      s.fields.forEach(function (fl) {
+        h += '<label class="f">' + esc(fl.label) + '</label>' + (fl.input === 'note'
+          ? '<textarea id="f_' + fl.key + '">' + esc(d[fl.key] || '') + '</textarea>'
+          : '<input id="f_' + fl.key + '" type="text" inputmode="' + fl.input + '" autocomplete="off" value="' + esc(d[fl.key] || '') + '">');
+      });
+      if (s.photo) {
+        var mine = App.photos.filter(function (p) { return p.kind === s.photo; });
+        h += '<label class="f">' + esc(s.photo) + ' photo</label><label class="photo">Take a photo<input id="cam" type="file" accept="image/*" capture="environment" class="hide"></label>' +
+          '<div class="thumbs">' + mine.map(function (p) { return '<img src="' + p.dataUrl + '">'; }).join('') + '</div>';
+      }
+      h += '<button class="big go next" id="bNext">Next</button>';
+      $('main').innerHTML = h;
+      if (s.photo) $('cam').onchange = function (e) { App.addPhoto(e.target.files[0], s.photo); };
+      $('bNext').onclick = function () {
+        var miss = null;
+        s.fields.forEach(function (fl) {
+          var v = $('f_' + fl.key).value.trim();
+          if (fl.input !== 'note') v = v.replace(/[$,\s]/g, '');
+          if (fl.input !== 'note' && v !== '' && isNaN(Number(v))) miss = fl.label + ' must be a number.';
+          if (fl.need && v === '') miss = miss || 'Fill in ' + fl.label + '.';
+          d[fl.key] = v;
+        });
+        if (miss) return App.show(miss);
+        App.next();
+      };
+    }
+  },
+
+  typeOther: function (s) {
+    $('main').innerHTML = '<div class="nav"><button class="back" onclick="App.show()">‹ Back</button></div><h1>' + esc(s.other) + '</h1>' +
+      '<input id="in" type="text" inputmode="' + (s.otherType === 'tel' ? 'numeric' : 'text') + '" autocomplete="off" autocapitalize="words">' +
+      '<button class="big go next" id="bNext">Next</button>';
+    $('in').focus();
+    $('bNext').onclick = function () {
+      var v = $('in').value.trim();
+      if (!v) return;
+      App.answer(s.key, v);
+    };
+  },
+
+  answer: function (key, val) {
+    var f = App.flow;
+    if (key === 'job') val = jobOf(val);
+    f.d[key] = val;
+    if (key === 'truck') { App.truck = val; STORE.set('truck', val); f.d.truck = val; }
+    if (f.kind === 'truck') { App.flash = 'Truck set to ' + val; return App.home(); }
+    if (key === 'trailer' || key === 'returnTrailer') { val = String(val).trim().toUpperCase(); var tk = trailerKey(val); if (tk) val = tk; f.d[key] = val; }
+    if (key === 'trailer') { var ti = trailerInfo(val); if (ti && ti.reefer !== null) f.d.isReefer = !!ti.reefer; }
+    App.next();
+  },
+
+  addPhoto: function (file, kind) {
+    if (!file) return;
+    var img = new Image(), rd = new FileReader();
+    rd.onload = function () { img.src = rd.result; };
+    img.onload = function () {
+      var max = 1280, w = img.width, h = img.height, sc = Math.min(1, max / Math.max(w, h));
+      var c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var s = App.flow.steps[App.flow.i];
+      (s.fields || []).forEach(function (fl) { var el = $('f_' + fl.key); if (el) App.flow.d[fl.key] = el.value; });
+      App.photos.push({ kind: kind, dataUrl: c.toDataURL('image/jpeg', 0.7) });
+      App.show();
+    };
+    rd.readAsDataURL(file);
+  },
+
+  review: function (err) {
+    var f = App.flow, d = f.d, m = f.move;
+    f.atReview = true;
+    App.header(); App.setCancel();
+    var rows = [], h;
+    if (f.kind === 'start') {
+      if (d.startMiles === undefined) d.startMiles = App.data.lastMiles[d.truck] || '';
+      var r = route(d.job, d.customer); d.from = r.from; d.to = r.to;
+      rows = [['Job', JOBS[d.job] || d.job], ['Trailer', d.trailer + (d.isReefer ? ' (reefer)' : '')], ['Customer', d.customer],
+        ['Route', d.from + ' → ' + d.to], ['Start', fmtDay(d.start) + ' ' + fmtTime(d.start) + (d.startTyped ? ' (typed in)' : '')]];
+      h = '<div class="nav"><button class="back" onclick="App.back()">‹ Back</button></div><h1>Ready?</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
+        '<div class="card" style="border-left-color:var(--navy)"><div class="s" style="margin:0">Truck ' + esc(d.truck) + ' starting miles</div>' +
+        (d.startMiles
+          ? '<div class="t" style="font-size:40px">' + fmtMiles(d.startMiles) + '</div><button class="link" id="bMiles">Wrong? Fix the miles</button>'
+          : '<input id="milesIn" type="text" inputmode="numeric" autocomplete="off" placeholder="Type the odometer">') + '</div>';
+    } else {
+      var miles = Number(d.endMiles) - Number(m.startMiles || 0);
+      rows = d.notDone ? [['Result', d.notDone.toUpperCase() + (d.notDoneWhy ? ': ' + d.notDoneWhy : '')]] : [];
+      rows = rows.concat([['Trailer', m.trailer + ' · ' + (m.customer || '')],
+        ['Time', fmtTime(m.start) + ' to ' + (fmtDay(d.end) !== fmtDay(m.start) ? fmtDay(d.end) + ' ' : '') + fmtTime(d.end) + (d.endTyped ? ' (typed in)' : '') +
+          ' (' + workedHours(m, d.end) + ' hrs' + (pausedTotal(m, d.end) ? ', ' + pausedTotal(m, d.end) + ' min paused' : '') + ')'],
+        ['Miles', fmtMiles(m.startMiles) + ' to ' + fmtMiles(d.endMiles) + (m.startMiles ? ' (' + fmtMiles(miles) + ')' : '')]]);
+      if (m.job === 'Swap') rows.push(['Brought back', 'Trailer ' + d.returnTrailer]);
+      rows.push(['Tolls', d.tollCount]);
+      if (d.fuelFor && d.fuelFor !== 'No') rows.push(['Fuel', money(d.fuelCost) + (d.fuelFor === 'Yes, the reefer' ? ' (reefer)' : ' (truck)')]);
+      rows.push(['Damage', d.damage ? 'Yes' + (d.damageNote ? ': ' + d.damageNote : '') : 'No']);
+      if (App.photos.length) rows.push(['Photos', App.photos.length]);
+      h = '<div class="nav"><button class="back" onclick="App.back()">‹ Back</button></div><h1>All done?</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '');
+    }
+    h += '<table class="sum">' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td' + (r[0] === 'Result' ? ' style="color:var(--red);font-weight:700"' : '') + '>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>' +
+      (f.kind === 'end' ? '<button class="opt other" id="bNotDone" style="margin-top:14px;text-align:center">' +
+        (d.notDone ? 'Undo: the job got done after all' : NOT_DONE_ASK[m.job] || NOT_DONE_ASK['Drop off']) + '</button>' : '') +
+      '<button class="opt other" id="bTime" style="margin-top:14px;text-align:center">' + (f.kind === 'start' ? 'Forgot to tap Start? Change start time' : 'Forgot to tap End? Change end time') + '</button>' +
+      '<button class="big go next" id="bSave">' + (f.kind === 'start' ? 'GO' : 'DONE') + '</button>';
+    $('main').innerHTML = h;
+    if ($('bMiles')) $('bMiles').onclick = function () { App.fixMiles(); };
+    $('bTime').onclick = function () { App.editTime(f.kind === 'start' ? 'start' : 'end'); };
+    if ($('bNotDone')) $('bNotDone').onclick = function () {
+      if (d.notDone) { d.notDone = ''; d.notDoneWhy = ''; return App.review(); }
+      App.notDone();
+    };
+    $('bSave').onclick = function () {
+      if (f.kind === 'start' && $('milesIn')) {
+        var v = $('milesIn').value.replace(/[,\s]/g, '');
+        if (!v || isNaN(Number(v))) return App.review('Type the starting miles first.');
+        d.startMiles = v;
+      }
+      App.submit();
+    };
+  },
+
+  /** Trailer rejected or not ready: the move is still logged as normal, the office decides on billing. */
+  notDone: function () {
+    var f = App.flow, d = f.d, m = f.move;
+    var label = NOT_DONE[m.job] || NOT_DONE['Drop off'];
+    $('main').innerHTML = '<div class="nav"><button class="back" id="bBack">‹ Back</button></div><h1>' + esc(label) + '. What happened?</h1>' +
+      '<p class="hint">Everything else is saved as normal. The office decides about billing.</p><div class="opts">' +
+      NOT_DONE_WHY.map(function (w) { return '<button class="opt" data-w="' + esc(w) + '">' + esc(w) + '</button>'; }).join('') +
+      '<button class="opt other" id="bWhyOther">+ Something else</button></div>';
+    $('bBack').onclick = function () { App.review(); };
+    Array.prototype.forEach.call(document.querySelectorAll('.opt[data-w]'), function (b) {
+      b.onclick = function () { d.notDone = label; d.notDoneWhy = b.getAttribute('data-w'); App.review(); };
+    });
+    $('bWhyOther').onclick = function () {
+      $('main').innerHTML = '<div class="nav"><button class="back" id="bBack">‹ Back</button></div><h1>What happened?</h1>' +
+        '<p class="hint">A few words is fine. You can tap the microphone on the keyboard and talk.</p>' +
+        '<textarea id="in"></textarea><button class="big go next" id="bUse">Next</button>';
+      $('bBack').onclick = function () { App.notDone(); };
+      $('bUse').onclick = function () { d.notDone = label; d.notDoneWhy = $('in').value.trim() || 'Other'; App.review(); };
+    };
+  },
+
+  fixMiles: function () {
+    var d = App.flow.d;
+    $('main').innerHTML = '<div class="nav"><button class="back" id="bBack">‹ Back</button></div><h1>Starting miles</h1>' +
+      '<p class="hint">Type what Truck ' + esc(d.truck) + "'s odometer says.</p>" +
+      '<input id="in" type="text" inputmode="numeric" autocomplete="off" value="' + esc(d.startMiles) + '"><button class="big go next" id="bUse">Use these miles</button>';
+    $('bBack').onclick = function () { App.review(); };
+    $('bUse').onclick = function () {
+      var v = $('in').value.replace(/[,\s]/g, '');
+      if (!v || isNaN(Number(v))) return;
+      d.startMiles = v; d.milesFixed = true; App.review();
+    };
+  },
+
+  /** Lets the driver type the real start or end time when they forgot to tap the button. */
+  editTime: function (tk) {
+    var f = App.flow, d = f.d, m = f.move;
+    var t = new Date(d[tk]), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    $('main').innerHTML = '<div class="nav"><button class="back" id="bBack">‹ Back</button></div>' +
+      '<h1>' + (tk === 'start' ? 'When did you really leave?' : 'When did you really get back?') + '</h1>' +
+      '<p class="hint">The office will see that this time was typed in.</p><div id="tErr"></div>' +
+      '<label class="f">Day</label><input id="tDay" type="date" value="' + t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + '">' +
+      '<label class="f">Time</label><input id="tIn" type="time" value="' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + '">' +
+      '<button class="big go next" id="bUse">Use this time</button>';
+    $('bBack').onclick = function () { App.review(); };
+    $('bUse').onclick = function () {
+      var dv = $('tDay').value, tv = $('tIn').value;
+      if (!dv || !tv) return;
+      var a = dv.split('-'), b = tv.split(':');
+      var when = new Date(Number(a[0]), Number(a[1]) - 1, Number(a[2]), Number(b[0]), Number(b[1])).getTime();
+      var bad = '';
+      if (when > Date.now() + 5 * 60000) bad = 'That time is in the future.';
+      else if (Date.now() - when > 14 * 864e5) bad = 'That is more than 2 weeks ago. Ask the office to fix it in the Sheet.';
+      else if (tk === 'end' && when <= m.start) bad = 'That is before the move started (' + fmtDay(m.start) + ' ' + fmtTime(m.start) + ').';
+      if (bad) { $('tErr').innerHTML = '<div class="err">' + esc(bad) + '</div>'; return; }
+      d[tk] = when;
+      d[tk + 'Typed'] = true;
+      App.review();
+    };
+  },
+
+  submit: function () {
+    var f = App.flow, d = f.d;
+    $('bSave').disabled = true; $('bSave').textContent = 'Saving…';
+    var payload = {};
+    Object.keys(d).forEach(function (k) { if (k.charAt(0) !== '_') payload[k] = d[k]; });
+    if (f.kind === 'end') {
+      if (f.move.job !== 'Swap') payload.returnTrailer = '';
+      payload.tollCount = d.tollCount === 'None' ? 0 : d.tollCount;
+      if (!d.fuelFor || d.fuelFor === 'No') { payload.fuelCost = ''; payload.fuelFor = ''; }
+      else payload.fuelFor = d.fuelFor === 'Yes, the reefer' ? 'Reefer' : 'Truck';
+      if (!d.damage) payload.damageNote = '';
+      if (!d.notDone) { payload.notDone = ''; payload.notDoneWhy = ''; }
+    } else {
+      payload.isReefer = !!d.isReefer;
+    }
+    var fn = f.kind === 'start' ? 'startMove' : 'endMove';
+    var photos = App.photos.slice();
+    save(fn, [payload]).then(function (how) {
+      photos.forEach(function (p) { Queue.add('uploadPhoto', [d.id, p.kind, p.dataUrl]); });
+      App.photos = [];
+      Queue.flush();
+      var msg = f.kind === 'start' ? 'Move started at ' + fmtTime(d.start) + '. Drive safe!' : 'Move saved. Thank you!';
+      if (how === 'queued') { App.flash = msg + ' (No signal right now. It will send by itself.)'; return App.home(); }
+      App.load(msg);
+    }, function (e) {
+      $('bSave').disabled = false; $('bSave').textContent = 'Try again';
+      alertBox(e.message);
+    });
+  }
+};
+
+/* ---------- preview-only sample data (not used on the real site) ---------- */
+var INVENTORY = '1007|Y;1613|Y;307|Y;317004|Y;318|Y;323|Y;353012|Y;353017|Y;5024|N;5077|Y;5314529|Y;5314542|Y;5322R|Y;5328|A;5328R|Y;5338|Y;5343R|Y;5355|A;5356R|N;5360|Y;5380|A;5400|Y;5410R|Y;5411|Y;5425|Y;5427|Y;5435|Y;7013|Y;7702|Y;7707|Y;8174|Y;866004|Y;1146|N;1147|N;1214B|N;1309U|N;1311|N;1313|N;152298|N;15311|N;15312|N;153214|N;153221|N;153235|N;153299|N;1629|N;1630|N;1634|N;2254|N;2298|N;2300|N;2340|N;2342|N;327573|N;3310|N;3318|N;380|N;38675|N;38675A|N;40589|N;44001|N;44020|N;44100|N;47036|N;47499|N;4813|N;48237|N;48671|N;49194|N;49248|N;49576|N;5008|N;50154|N;50278|N;50690|N;5077A|N;51612|N;51657|N;53035|N;53067|N;531410|N;531502|N;53173|N;531803|N;531804|N;531805|N;532111A|N;532156|N;532210|N;532212|N;532217|N;53420|N;538233|N;5389|N;58059|N;58104|N;600516|N;66A|N;RL 5362|N;S5335|N;S5336|N;S5341|N;S5342|N;S5344|N;S5348|N;S5357|N;531134|N;53639|N;006|N;1111|N;P531041|N;P533405|N;P533407|N;P534540|N;P534548|N;P534552|N;P534556|N;P535209|N;P535721|N;P537330|N;P539444|N;P600268|N;P602039|N;53512|N;6333|N;6358|N;6365|N;6441|N;6501|N;1|N;1144|N;12148|N;13012|N;21676|N;2814|N;3002|N;3004|N;3008|N;3016|N;3017|N;3018|N;3019|N;3023|N;3028|N;3477|N;36100|N;36101|N;375914|N;4210|N;45108|N;45152|N;45213|N;48206|N;48208|N;48223|N;48301|N;489660|N;5089|N;53002A|N;53004|N;53008|N;5307|N;531000|N;53103|N;53106|N;53112|N;53117|N;53133|N;53139|N;53150|N;53153|N;53177|N;53187|N;53201|N;53208|N;53209|N;532113|N;532119|N;532126|N;532140|N;53216|N;532171|N;532189|N;532190|N;5322|N;532203|N;53221A|N;532229|N;532235|N;532247|N;532251|N;532271|N;532274|N;5323|N;53230|N;532358|N;532359|N;532365|N;532371|N;532382|N;532386|N;532389|N;532406|N;532409|N;532410|N;532416|N;532417|N;532432|N;532435|N;532438|N;532440|N;532445|N;532450|N;532457|N;532474|N;532485|N;532492|N;532497|N;532499|N;532506|N;532514|N;532521|N;532574|N;532600|N;53275|N;532791|N;53288|N;533102|Y;533113|Y;533114|Y;533115|Y;53318|N;53319|N;53322|N;53327|N;53333|N;53334|N;53340|N;53343|N;5335|N;533513|Y;53367|N;53381|N;53384|N;53404|N;5342|N;53432|N;556248|N;556250|N;556267|N;556272|N;556274|N;556290|N;556293|N;632475|N;740230|N;EZZ 5303|N;EZZ 5452|N;EZZ 5457|N;EZZ 5473|N;P533403|N;TC-86|N;48209|N;53141|N;532463|N;53329|N;532372|N;53325|N;1146U|N;53049P|N;RL 5358|N;5305|N;53160|N;532437|N;532524|N;532588|N;53296|N;538501|N;5399|N;532520|N;153233|N;48368|N;532508|N;53328|N;556262|N;556281|N;3011|N;53107|N;53113|N;532196|N;532383|N;5397|N;U647492|N;13023|N;532483|N;533118|Y;13010|N;532385|N;EZZ 5445|N;53156|N;53251|N;5310|N;532436|N;532598|N;53338|N;546066|N;556246|N;EZZ 5461|N;53371|N;501|N;48010|N;532431|N;532453|N;532466|N;532511|N;153298|N;48271|N;RL 5364|N;532240|N;532264|N;532267|N;532272|N;532381|N;532397|N;532555|N;53259|N;532592|N;532601|N;556264|N;995375|N;EZZ 5465|N;P533402|N;P534549|N;P534551|N;532454|N;532464|N;5306|N;532244|N;48246|N;P531044|N;532575|N;532578|N;531801|N;532364|N;532368|N;532377|N;532379|N;532402|N;532404|N;532405|N;532411|N;532412|N;532426|N;532428|N;532451|N;532472|N;532473|N;532475|N;532486|N;532487|N;532495|N;532510|N;532512|N;532513|N;532515|N;532517|N;532518|N;532519|N;532561|N;532595|N;532374|N;153394|N;327567|N;53100|N;53114|N;53116|N;53178|N;532112|N;532199|N;532227|N;532228|N;532239|N;532350|N;532407|N;53244|N;532444|N;53370|N;546063|N;546084|N;556261|N;556279|N;532448|N;532477|N;532211|N;53173A|N;53152|N;532238|N;533406|N;1610|Y;2307|Y;2310R|N;2311|Y;315008R|Y;820612|Y;820618|N;820619|Y;5316|N;532478|N;532490|N;533117|Y;53326|N;533512|Y;53363|N;53051|N;531114|N;531115|N;53148|N;532400|N;532460|N;532553|N;532554|N;532557|N;532562|N;532584|N;532597|N;53361|N;53362|N;532439|N;53257|N;EZZ 5436|N;EZZ 5444|N;3007|N;48244|N;53158|N;532117|N;532201|N;5327|N;EZZ 5449|N;532421|N;532523|N;532581|N;53252|N;6000507|N;S5349|N;13027|N;5303|N;531002|N;53149|N;53155|N;532125|N;53232|N;532325|N;532326|N;532396|N;532415|N;532442|N;532446|N;532455|N;532456|N;53246|N;532465|N;532468|N;532482|N;532560|N;532576|N;532607|N;53354|N;5341|N;53434|N;5357|N;5370|N;5390|N;556263|N;556297|N;EZZ 5338|N;EZZ 5455|N;U647487|N;U647494|N;U647500|N;4576|N;58054|N;58166|N;13004|N;21677|N;531003|N;532110|N;532360|N;532461|N;532462|N;532500|N;532509|N;532547|N;532551|N;532573|N;53339|N;53368|N;EZZ 5467|N;U647490|N;U647495|N;532370|N;305 532214|N;531802|N;532363|N;532369|N;532498|N;53359|N;4987|N;530101|N;53077|N;53079|N;53087|N;53109|N;53458|N;53085|N;532599|N;P534541|N;P534554|N;P535214|N;P600272|N;U647498|N;13020|N;48207|N;53159|N;532188|N;532418|N;532447|N;532481|N;5373|N;5395|N;556292|N;13030|N;532185|N;532266|N;532273|N;532388|N;532422|N;532433|N;532452|N;532458|N;532470|N;532529|N;532558|N;556244|N;U457234|N;U647488|N;U647489|N;3013|N;53115|N;53294|N;48364|N;3021|N;532469|N;53159A|N;13025|N;53161|N;532107|N;532128|N;532219|N;532226|N;532324|N;532387|N;532395|N;532589|N;532590|N;532591|N;532357|N;532467|N;532501|N;532534|N;532552|N;532563|N;532569|N;532596|N;532258|N;532361|N;532398|N;532430|N;532559|N;532546|N;5392|N;532213|N;532242|N;532356|N;532366|N;532375|N;532376|N;532378|N;532401|N;532427|N;532476|N;532479|N;532606|N;532198|N;53626|N;2807|N;2817|N;48141|N;53119|N;532505|N;532262|N;532263|N;532392|N;53250|N;532384|N;53358|N;533116|Y;2749|N;327608|N;327648|N;327655|N;327659|N;53055|N;53089|N;53091|N;53095|N;53097|N;58157|N;RL 5360|N;S5358|N;531274|N;531640|N;531705|N;531708|N;531859|N;P543548|N;01140|N;01230|N;327577|N;53101|N;5313|N;53146|N;53162|N;532133|N;532164|N;532181|N;532186|N;532191|N;532231|N;532288|N;532327|N;532354|N;532362|N;532390|N;532399|N;5324|N;532419|N;532420|N;532423|N;532424|N;532425|N;532434|N;532441|N;532459|N;532471|N;532484|N;532488|N;532489|N;532491|N;532493|N;532502|N;532507|N;532516|N;532525|N;532526|N;532527|N;532528|N;532530|N;532531|N;532532|N;532533|N;532535|N;532536|N;532537|N;532538|N;532539|N;532540|N;532541|N;532542|N;532543|N;532544|N;532545|N;532548|N;532549|N;532550|N;532556|N;532564|N;532565|N;532566|N;532567|N;532568|N;532570|N;532571|N;532572|N;532579|N;532580|N;532583|N;532586|N;532587|N;532594|N;532602|N;532603|N;532604|N;532605|N;532788|N;532790|N;53356|N;556235|N;556286|N;EZZ 5425|N;EZZ 5456|N;P532789|N;P533404|N;P534538|N;P534553|N;P534557|N;P535212|N;P535215|N;P600271|N;P600273|N;S5334|N;53373|N;53382|N;13007|N;53106A|N;53198|N;53199|N;53200|N;53213|N;532233|N;532380|N;532449|N;532522|N;532577|N;556276|N;EZZ 5448|N;U457235|N';
+var Mock = (function () {
+  var lists = {
+    trucks: ['TC 87', 'TC 91'], customers: ["Kemp's/DFA", 'Weather Blanket', 'Overture', 'Global CFS'],
+    custLoc: { "Kemp's/DFA": "Kemp's/DFA Rockford", 'Weather Blanket': 'Weather Blanket Fond du Lac', 'Overture': 'Overture', 'Global CFS': 'Global CFS' },
+    trailerInfo: (function () {
+      // TLC Inventory List 12/18/2026 (Y = reefer, N = not, A = two units share the number: ask)
+      var o = {}, fh = { '53114': '2025-06-10', '556279': '2026-03-02', '533115': '2026-08-20', '5400': '2026-05-01' };
+      INVENTORY.split(';').forEach(function (x) { var p = x.split('|'); o[p[0]] = { reefer: p[1] === 'Y' ? true : p[1] === 'N' ? false : null, fhwa: fh[p[0]] || '', listed: true }; });
+      return o;
+    })()
+  };
+  var users = {};
+  var D = function (day, h, m) { return new Date(2026, 11, day, h, m).getTime(); };
+  var today745 = (function () { var t = new Date(); t.setHours(7, 45, 0, 0); return t.getTime(); })();
+  var moves = [
+    { id: 'M-S1', driver: 'Steve', truck: 'TC 87', job: 'Pick up', trailer: '53114', customer: 'Weather Blanket', from: 'Weather Blanket Fond du Lac', to: 'TLC yard',
+      start: D(15, 10, 30), end: D(15, 15, 30), startMiles: 548321, endMiles: 548571, tollCount: 0 },
+    { id: 'M-S2', driver: 'Steve', truck: 'TC 87', job: 'Drop off', trailer: '53114', customer: "Kemp's/DFA", from: 'TLC yard', to: "Kemp's/DFA Rockford",
+      start: D(15, 15, 30), end: D(15, 17, 30), startMiles: 548571, endMiles: 548673, tollCount: 7, tolls: 64.75, damage: true, damageNote: 'No left turn signal' },
+    { id: 'M-S3', driver: 'Steve', truck: 'TC 87', job: 'Drop off', trailer: '533115', isReefer: true, customer: "Kemp's/DFA", from: 'TLC yard', to: "Kemp's/DFA Rockford",
+      start: D(16, 10, 0), end: D(16, 14, 15), startMiles: 548681, endMiles: 548885, tollCount: 6, tolls: 54.15, fuelFor: 'Reefer', fuelCost: 80 },
+    { id: 'M-S4', driver: 'Steve', truck: 'TC 87', job: 'Drop off', trailer: '532386', customer: 'Overture', from: 'TLC yard', to: 'Overture',
+      start: today745, startMiles: 548885 }
+  ];
+  var lastMiles = { 'TC 87': 548885, 'TC 91': 312440 };
+  function u(pin) { if (!users[pin]) throw new Error('APP:That PIN is not right. Try again or ask John.'); return users[pin]; }
+  function fhwaStatus(t) { var i = lists.trailerInfo[t]; if (!i) return 'Not a TLC trailer'; if (!i.fhwa) return 'No date on list'; return (Date.now() - new Date(i.fhwa).getTime()) > 365 * 864e5 ? 'Expired' : 'Current'; }
+  function apply(m, now, pausing) { if (m.pausedAt) { m.pausedMin = (m.pausedMin || 0) + Math.min(30, Math.round((now - m.pausedAt) / 60000)); m.pausedAt = null; } if (pausing) m.pausedAt = now; }
+  return {
+    getBootstrap: function (pin) {
+      var me = u(pin);
+      var mine = moves.filter(function (m) { return m.driver === me.name; });
+      var counts = {}; mine.forEach(function (m) { counts[m.customer] = (counts[m.customer] || 0) + 1; });
+      var custs = lists.customers.slice().sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0); });
+      var recent = []; for (var i = moves.length - 1; i >= 0; i--) [moves[i].trailer, moves[i].returnTrailer].forEach(function (t) { if (t && recent.indexOf(t) < 0) recent.push(t); });
+      Object.keys(lists.trailerInfo).forEach(function (t) { if (recent.indexOf(t) < 0) recent.push(t); });
+      var info = JSON.parse(JSON.stringify(lists.trailerInfo));
+      moves.forEach(function (m) { if (!info[m.trailer]) info[m.trailer] = { reefer: !!m.isReefer, fhwa: '' }; });
+      var last = mine.slice().sort(function (a, b) { return b.start - a.start; })[0];
+      return { version: 'draft preview', user: me, trucks: lists.trucks, customers: custs, custLoc: lists.custLoc, yard: 'TLC yard',
+        trailers: recent, trailerInfo: info, lastMiles: lastMiles, maxMiles: 1000, maxPauseMin: 30,
+        lastJob: last ? { job: last.job, customer: last.customer } : null,
+        open: moves.filter(function (m) { return !m.end && (me.role === 'Office' || m.driver === me.name); }) };
+    },
+    startMove: function (pin, d) { var me = u(pin); d.driver = me.name; var fl = []; if (d.milesFixed) fl.push('Driver fixed the miles'); if (lastMiles[d.truck] && Number(d.startMiles) !== lastMiles[d.truck]) fl.push('Last move ended at ' + lastMiles[d.truck]); d.milesFlag = fl.join('; '); moves.push(d); return { ok: true }; },
+    endMove: function (pin, d) { u(pin); moves.forEach(function (m) { if (m.id === d.id) { Object.keys(d).forEach(function (k) { m[k] = d[k]; });
+      apply(m, d.end, false); lastMiles[m.truck] = Number(d.endMiles); } }); return { ok: true }; },
+    uploadPhoto: function () { return { ok: true }; },
+    setReturnTrailer: function (pin, id, t) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) m.returnTrailer = t; }); return { ok: true }; },
+    changeTrailer: function (pin, id, t, reefer) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) { if (!m.trailerWas) m.trailerWas = m.trailer; m.trailer = t; m.isReefer = reefer; } }); return { ok: true }; },
+    pauseMove: function (pin, id, ms) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) apply(m, ms, true); }); return { ok: true }; },
+    resumeMove: function (pin, id, ms) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) apply(m, ms, false); }); return { ok: true }; },
+    /* Shows roughly what the Moves tab of the Google Sheet would hold, with the billing math. */
+    sheet: function () {
+      $('hdr').classList.add('hide');
+      var cols = ['Date', 'Driver', 'Truck', 'Job', 'Trailer', 'Trailer changed from', 'Return trailer', 'Reefer?', 'Customer', 'From', 'To', 'Job result', 'FHWA', 'Start miles check', 'Start', 'End', 'Time typed in', 'Paused min',
+        'Clock hrs (minus pauses)', 'Round trip miles', 'Toll count', 'Tolls $ (office)', 'Fuel bought $', 'Fuel was for', 'Damage', 'Fleet / Cartage', 'Bill on Lease',
+        'Labor $ (hrs x $90)', 'Fuel surcharge $ (miles x $0.25)', 'Reefer fuel charge $ (miles x $0.50)', 'Calculated bill $', 'Override $', 'Amount to bill $'];
+      var DAMAGE = cols.indexOf('Damage'), FHWA = cols.indexOf('FHWA'), TYPED = cols.indexOf('Time typed in'), MFLAG = cols.indexOf('Start miles check'), RES = cols.indexOf('Job result');
+      var rows = moves.map(function (m) {
+        var hrs = m.end ? workedHours(m, m.end) : '';
+        var labor = hrs === '' ? '' : Math.round(hrs * 90 * 100) / 100;
+        var miles = m.endMiles ? m.endMiles - m.startMiles : 0;
+        var fsc = labor === '' ? '' : Math.round(miles * 0.25 * 100) / 100;
+        var rcharge = (labor === '' || !m.isReefer) ? '' : Math.round(miles * 0.5 * 100) / 100;
+        var calc = labor === '' ? '' : labor + fsc + Number(rcharge || 0) + Number(m.tolls || 0) + (m.fuelFor === 'Reefer' ? Number(m.fuelCost || 0) : 0);
+        var fh = fhwaStatus(m.trailer);
+        return { open: !m.end, damage: m.damage, fhwa: fh, cells: [fmtDay(m.start), m.driver, m.truck, m.job, m.trailer, m.trailerWas || '', m.returnTrailer || '', m.isReefer ? 'Yes' : 'No',
+          m.customer, m.from, m.to, m.end ? (m.notDone ? m.notDone + ': ' + (m.notDoneWhy || '') : 'Done') : '', fh, m.milesFlag || '', fmtTime(m.start), fmtTime(m.end), [m.startTyped ? 'Start' : '', m.endTyped ? 'End' : ''].filter(String).join(', '), pausedTotal(m, m.end || Date.now()) || '',
+          hrs, m.endMiles ? fmtMiles(miles) : '', m.end ? m.tollCount : '', m.tolls ? money(m.tolls) : (m.tollCount ? '(office)' : ''), money(m.fuelCost), m.fuelFor || '',
+          m.end ? (m.damage ? 'Yes: ' + (m.damageNote || '') : 'No') : '', '(office)', '(office)', money(labor), money(fsc), money(rcharge), money(calc), '', money(calc)] };
+      });
+      var th = 'style="background:#0b2545;color:#fff;padding:8px;border:1px solid #0b2545;font-size:13px;white-space:nowrap;position:sticky;top:0"';
+      var h = '<h1>Office Sheet (Moves tab)</h1><p class="hint" style="margin:0 0 12px">One row per move. Yellow = still open, red = FHWA expired, job not done, or start miles don\'t match the truck\'s last move, orange = damage, blue = time typed in. ' +
+        'Billing columns on the right are filled by the office. Scroll sideways to see them.</p><div style="overflow:auto;max-height:70vh;background:#fff;color:#0f1a2b;border:1px solid #ccc">' +
+        '<table style="border-collapse:collapse;font-size:14px"><tr>' + cols.map(function (c) { return '<th ' + th + '>' + esc(c) + '</th>'; }).join('') + '</tr>' +
+        rows.map(function (r) {
+          return '<tr style="background:' + (r.open ? '#fff4c2' : '#fff') + '">' + r.cells.map(function (c, i) {
+            var bg = (i === FHWA && r.fhwa === 'Expired') ? 'background:#f4c7c3;' : (i === DAMAGE && r.damage) ? 'background:#fcd8b0;' : (i === TYPED && c) ? 'background:#d2e3fc;' : (i === MFLAG && c) || (i === RES && c && c !== 'Done') ? 'background:#f4c7c3;' : '';
+            return '<td style="' + bg + 'padding:8px;border:1px solid #ddd;white-space:nowrap">' + esc(c) + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</table></div>' +
+        '<p class="hint" style="margin-top:12px">Calculated bill = labor + fuel surcharge + reefer fuel charge (reefer moves) + tolls $ + fuel bought for the customer\'s reefer. ' +
+        'Fleet moves bill $0. Override $ wins for flat-fee customers. Reefer and FHWA come from the Trailers list on the Lists tab. ' +
+        'Other tabs: Open Moves, Monthly Summary, Lists (people and PINs, trucks, customers and their location, trailers with reefer and FHWA date), Settings.</p>' +
+        '<button class="big navy" onclick="App.data ? App.home() : App.pinScreen()">Back to the phone app</button>';
+      $('main').innerHTML = h;
+      $('main').style.maxWidth = '100%';
+      window.scrollTo(0, 0);
+    }
+  };
+})();
+
+App.boot();
+</script>
+</body>
+</html>
