@@ -62,6 +62,7 @@
     width: 100%; font-size: 26px; padding: 12px 14px; min-height: 56px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
   textarea { font-size: 19px; min-height: 110px; }
   input.bignum { font-size: 40px; font-weight: 700; letter-spacing: 2px; min-height: 76px; text-align: center; font-family: 'Barlow Condensed', 'Barlow', sans-serif; }
+  input.bigtxt { font-size: 26px; font-weight: 600; min-height: 64px; }
   input:focus, textarea:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, #5b8cff 35%, transparent); }
   .row { display: flex; gap: 12px; } .row > * { flex: 1; }
   .next { margin-top: 22px; }
@@ -205,6 +206,21 @@ function trailerKey(t) {
   return hits.length === 1 ? hits[0] : '';
 }
 function trailerInfo(t) { var k = trailerKey(t); return k ? App.data.trailerInfo[k] : undefined; }
+/** Customer who has this trailer, from the Lists tab "Trailer customer" column ('' if none). */
+function trailerCust(t) { var ti = trailerInfo(t); return (ti && ti.cust) || ''; }
+/** Up to 6 customers matching what was typed: start of name first, then start of a word, then anywhere. */
+function customerMatches(typed) {
+  var q = String(typed || '').trim().toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim();
+  if (!q) return [];
+  var out = [];
+  (App.data.customers || []).forEach(function (c) {
+    var n = ' ' + c.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim(), i = n.indexOf(' ' + q), j = n.indexOf(q);
+    var score = i === 0 ? 0 : i > 0 ? 1 : (j >= 0 && q.length >= 3) ? 2 : -1;
+    if (score >= 0) out.push([score, c]);
+  });
+  out.sort(function (a, b) { return a[0] - b[0] || (a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1); });
+  return out.slice(0, 6).map(function (x) { return x[1]; });
+}
 /** Up to 6 trailers whose number contains what was typed, best matches first. */
 function trailerMatches(typed, skip) {
   var dv = digits(typed), up = String(typed || '').trim().toUpperCase();
@@ -243,7 +259,7 @@ var START_STEPS = [
   { key: 'isReefer', ask: 'Is it a reefer?', type: 'yesno',
     hint: function (d) { return trailerInfo(d.trailer) ? 'Our list has two trailers numbered ' + d.trailer + ', so tell us which kind.' : "This trailer isn't on our list, so tell us once."; },
     when: function (d) { var ti = trailerInfo(d.trailer); return !ti || ti.reefer === null; } },
-  { key: 'customer', ask: 'Customer', type: 'choice', options: function () { return App.data.customers; }, other: 'Other customer',
+  { key: 'customer', ask: 'Customer', type: 'customer',
     when: function (d) { return !d._sameJob; } }
 ];
 
@@ -649,6 +665,41 @@ var App = {
       inp.focus();
       return;
     }
+    if (s.type === 'customer') {
+      // Type a few letters; matching customers show up as you type. The trailer's customer is suggested first.
+      h += '<input id="cIn" class="bigtxt" type="text" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Type the customer name" value="' + esc(d[s.key] || '') + '">' +
+        '<div id="cList" class="opts" style="margin-top:12px"></div>';
+      $('main').innerHTML = h;
+      var cin = $('cIn'), tc = trailerCust(d.trailer);
+      var cdraw = function () {
+        var v = cin.value.trim(), list, label = '';
+        if (v) list = customerMatches(v);
+        else {
+          list = (App.data.customers || []).slice(0, tc ? 4 : 5).filter(function (c) { return c !== tc; });
+          if (tc) list.unshift(tc);
+        }
+        var exact = v && list.some(function (c) { return c.toLowerCase() === v.toLowerCase(); });
+        var hh = list.map(function (c) {
+          var note = c === tc ? '<br><span style="font-weight:500;font-size:15px;color:var(--steel,#3e5c76)">Has trailer ' + esc(d.trailer) + '</span>' : '';
+          return '<button class="opt" data-v="' + esc(c) + '">' + esc(c) + note + '</button>';
+        }).join('');
+        if (!v) hh = (list.length ? '<div class="s" style="margin:0">' + (tc ? 'Suggested' : 'Your usual customers') + '</div>' : '') + hh;
+        if (v && !exact) hh += '<button class="opt other" data-v="' + esc(v) + '">Use \u201c' + esc(v) + '\u201d' + (list.length ? '' : ' (new customer)') + '</button>';
+        $('cList').innerHTML = hh;
+        Array.prototype.forEach.call(document.querySelectorAll('#cList .opt'), function (b) {
+          b.onclick = function () { App.answer(s.key, b.getAttribute('data-v')); };
+        });
+      };
+      cin.oninput = cdraw;
+      cin.onkeydown = function (e) {
+        if (e.key !== 'Enter') return;
+        var v = cin.value.trim(); if (!v) return;
+        var hit = (App.data.customers || []).filter(function (c) { return c.toLowerCase() === v.toLowerCase(); })[0];
+        App.answer(s.key, hit || v);
+      };
+      cdraw();
+      return;
+    }
     if (s.type === 'yesno') {
       h += '<div class="opts two"><button class="opt no" id="bNo">' + esc(s.no || 'No') + '</button><button class="opt yes" id="bYes">' + esc(s.yes || 'Yes') + '</button></div>';
       $('main').innerHTML = h;
@@ -758,10 +809,12 @@ var App = {
           : '<input id="milesIn" type="text" inputmode="numeric" autocomplete="off" placeholder="Type the odometer">') + '</div>';
     } else {
       var miles = Number(d.endMiles) - Number(m.startMiles || 0);
+      var ms = d.startTyped ? Object.assign({}, m, { start: d.start }) : m; // start the driver corrected here
       rows = d.notDone ? [['Result', d.notDone.toUpperCase() + (d.notDoneWhy ? ': ' + d.notDoneWhy : '')]] : [];
       rows = rows.concat([['Trailer', m.trailer + ' · ' + (m.customer || '')],
-        ['Time', fmtTime(m.start) + ' to ' + (fmtDay(d.end) !== fmtDay(m.start) ? fmtDay(d.end) + ' ' : '') + fmtTime(d.end) + (d.endTyped ? ' (typed in)' : '') +
-          ' (' + workedHours(m, d.end) + ' hrs' + (pausedTotal(m, d.end) ? ', ' + pausedTotal(m, d.end) + ' min paused' : '') + ')'],
+        ['Time', (fmtDay(ms.start) !== fmtDay(Date.now()) ? fmtDay(ms.start) + ' ' : '') + fmtTime(ms.start) + (d.startTyped ? ' (typed in)' : '') + ' to ' +
+          (fmtDay(d.end) !== fmtDay(ms.start) ? fmtDay(d.end) + ' ' : '') + fmtTime(d.end) + (d.endTyped ? ' (typed in)' : '') +
+          ' (' + workedHours(ms, d.end) + ' hrs' + (pausedTotal(ms, d.end) ? ', ' + pausedTotal(ms, d.end) + ' min paused' : '') + ')'],
         ['Miles', fmtMiles(m.startMiles) + ' to ' + fmtMiles(d.endMiles) + (m.startMiles ? ' (' + fmtMiles(miles) + ')' : '')]]);
       if (m.job === 'Swap') rows.push(['Brought back', 'Trailer ' + d.returnTrailer]);
       rows.push(['Tolls', d.tollCount]);
@@ -773,11 +826,15 @@ var App = {
     h += '<table class="sum">' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td' + (r[0] === 'Result' ? ' style="color:var(--red);font-weight:700"' : '') + '>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>' +
       (f.kind === 'end' ? '<button class="opt other" id="bNotDone" style="margin-top:14px;text-align:center">' +
         (d.notDone ? 'Undo: the job got done after all' : NOT_DONE_ASK[m.job] || NOT_DONE_ASK['Drop off']) + '</button>' : '') +
-      '<button class="opt other" id="bTime" style="margin-top:14px;text-align:center">' + (f.kind === 'start' ? 'Forgot to tap Start? Change start time' : 'Forgot to tap End? Change end time') + '</button>' +
+      (f.kind === 'start'
+        ? '<button class="opt other" id="bTime" style="margin-top:14px;text-align:center">Forgot to tap Start? Change start time</button>'
+        : '<div class="opts two" style="margin-top:14px"><button class="opt other" id="bTimeS" style="text-align:center">Change start time</button>' +
+          '<button class="opt other" id="bTime" style="text-align:center">Change end time</button></div>') +
       '<button class="big go next" id="bSave">' + (f.kind === 'start' ? 'GO' : 'DONE') + '</button>';
     $('main').innerHTML = h;
     if ($('bMiles')) $('bMiles').onclick = function () { App.fixMiles(); };
     $('bTime').onclick = function () { App.editTime(f.kind === 'start' ? 'start' : 'end'); };
+    if ($('bTimeS')) $('bTimeS').onclick = function () { App.editTime('start'); };
     if ($('bNotDone')) $('bNotDone').onclick = function () {
       if (d.notDone) { d.notDone = ''; d.notDoneWhy = ''; return App.review(); }
       App.notDone();
@@ -829,9 +886,10 @@ var App = {
   /** Lets the driver type the real start or end time when they forgot to tap the button. */
   editTime: function (tk) {
     var f = App.flow, d = f.d, m = f.move;
-    var t = new Date(d[tk]), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var t = new Date(d[tk] || (m && m[tk]) || Date.now()), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
     $('main').innerHTML = '<div class="nav"><button class="back" id="bBack">‹ Back</button></div>' +
       '<h1>' + (tk === 'start' ? 'When did you really leave?' : 'When did you really get back?') + '</h1>' +
+      (f.kind === 'end' ? '<p class="hint">' + (tk === 'start' ? 'You tapped Start at ' + fmtDay(m.start) + ' ' + fmtTime(m.start) + '.' : 'You are closing the move now, ' + fmtTime(Date.now()) + '.') + '</p>' : '') +
       '<p class="hint">The office will see that this time was typed in.</p><div id="tErr"></div>' +
       '<label class="f">Day</label><input id="tDay" type="date" value="' + t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + '">' +
       '<label class="f">Time</label><input id="tIn" type="time" value="' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + '">' +
@@ -845,7 +903,8 @@ var App = {
       var bad = '';
       if (when > Date.now() + 5 * 60000) bad = 'That time is in the future.';
       else if (Date.now() - when > 14 * 864e5) bad = 'That is more than 2 weeks ago. Ask the office to fix it in the Sheet.';
-      else if (tk === 'end' && when <= m.start) bad = 'That is before the move started (' + fmtDay(m.start) + ' ' + fmtTime(m.start) + ').';
+      else if (tk === 'end' && when <= (d.start || m.start)) bad = 'That is before the move started (' + fmtDay(d.start || m.start) + ' ' + fmtTime(d.start || m.start) + ').';
+      else if (tk === 'start' && f.kind === 'end' && when >= d.end) bad = 'That is after the end time (' + fmtDay(d.end) + ' ' + fmtTime(d.end) + ').';
       if (bad) { $('tErr').innerHTML = '<div class="err">' + esc(bad) + '</div>'; return; }
       d[tk] = when;
       d[tk + 'Typed'] = true;
@@ -893,7 +952,8 @@ var Mock = (function () {
     trailerInfo: (function () {
       // TLC Inventory List 12/18/2026 (Y = reefer, N = not, A = two units share the number: ask)
       var o = {}, fh = { '53114': '2025-06-10', '556279': '2026-03-02', '533115': '2026-08-20', '5400': '2026-05-01' };
-      INVENTORY.split(';').forEach(function (x) { var p = x.split('|'); o[p[0]] = { reefer: p[1] === 'Y' ? true : p[1] === 'N' ? false : null, fhwa: fh[p[0]] || '', listed: true }; });
+      var tc = { '53114': "Kemp's/DFA", '533115': "Kemp's/DFA", '556279': 'Weather Blanket', '532386': 'Overture' };
+      INVENTORY.split(';').forEach(function (x) { var p = x.split('|'); o[p[0]] = { reefer: p[1] === 'Y' ? true : p[1] === 'N' ? false : null, fhwa: fh[p[0]] || '', listed: true, cust: tc[p[0]] || '' }; });
       return o;
     })()
   };
