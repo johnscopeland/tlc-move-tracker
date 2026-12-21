@@ -674,7 +674,7 @@ var App = {
     }
     if (s.type === 'customer') {
       // Type a few letters; matching customers show up as you type. The trailer's customer is suggested first.
-      h += '<input id="cIn" class="bigtxt" type="text" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Type the customer name" value="' + esc(d[s.key] || '') + '">' +
+      h += '<input id="cIn" class="bignum" style="font-size:30px;letter-spacing:0" type="text" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Type the name" value="' + esc(d[s.key] || '') + '">' +
         '<div id="cList" class="opts" style="margin-top:12px"></div>';
       $('main').innerHTML = h;
       var cin = $('cIn'), tc = trailerCust(d.trailer);
@@ -690,11 +690,11 @@ var App = {
           var note = c === tc ? '<br><span style="font-weight:500;font-size:15px;color:var(--steel,#3e5c76)">Has trailer ' + esc(d.trailer) + '</span>' : '';
           return '<button class="opt" data-v="' + esc(c) + '">' + esc(c) + note + '</button>';
         }).join('');
-        if (!v) hh = (list.length ? '<div class="s" style="margin:0">' + (tc ? 'Suggested' : 'Your usual customers') + '</div>' : '') + hh;
+        if (!v) hh = (list.length ? '<div class="s" style="margin:0">' + (tc ? 'Suggested' : 'Recent') + '</div>' : '') + hh;
         if (v && !exact) hh += '<button class="opt other" data-v="' + esc(v) + '">Use \u201c' + esc(v) + '\u201d' + (list.length ? '' : ' (new customer)') + '</button>';
         $('cList').innerHTML = hh;
         Array.prototype.forEach.call(document.querySelectorAll('#cList .opt'), function (b) {
-          b.onclick = function () { App.answer(s.key, b.getAttribute('data-v')); };
+          b.onclick = function () { cin.value = b.getAttribute('data-v'); App.answer(s.key, b.getAttribute('data-v')); };
         });
       };
       cin.oninput = cdraw;
@@ -705,6 +705,7 @@ var App = {
         App.answer(s.key, hit || v);
       };
       cdraw();
+      cin.focus();
       return;
     }
     if (s.type === 'yesno') {
