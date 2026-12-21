@@ -378,23 +378,25 @@ var App = {
     $('main').innerHTML = '<h1>Menu</h1>' +
       '<button class="opt" onclick="App.pickTruck()">Change truck' + (App.truck ? ' (now ' + esc(App.truck) + ')' : '') + '</button><br><br>' +
       '<button class="opt" onclick="App.load(\'Up to date\')">Refresh</button><br><br>' +
-      (App.data.user.role === 'Office' ? '<button class="opt" onclick="App.fixList()">Fix or delete a move</button><br><br>' : '') +
+      '<button class="opt" onclick="App.fixList()">' + (App.data.user.role === 'Office' ? 'Fix or delete a move' : 'Fix or delete my moves') + '</button><br><br>' +
       '<button class="opt" onclick="App.signOut()">Sign out (different person)</button>' +
       '<p class="hint" style="margin-top:24px">Version ' + esc(App.data.version) + '</p>';
   },
 
-  /* ---------- Office: fix or delete a move ---------- */
+  /* ---------- Fix or delete a move (Office: all moves; driver: own recent moves) ---------- */
   fixList: function () {
     App.flow = null;
     $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.home;
     $('main').innerHTML = '<div class="spin">Loading moves…</div>';
     call('listMoves', [App.pin]).then(function (list) {
       App.fixMoves = list;
-      var h = '<h1>Fix or delete a move</h1><p class="hint">Newest first. Tap a move to change it or delete it.</p>';
-      if (!list.length) h += '<p>No moves yet.</p>';
+      var office = App.data.user.role === 'Office';
+      var h = office ? '<h1>Fix or delete a move</h1><p class="hint">Newest first. Tap a move to change it or delete it.</p>'
+        : '<h1>Fix or delete my moves</h1><p class="hint">Your moves from the last 2 weeks, newest first. Tap one to fix it or delete it. Moves the office has already checked are not here. Ask the office to change those.</p>';
+      if (!list.length) h += '<p>' + (office ? 'No moves yet.' : 'No moves you can change right now.') + '</p>';
       list.forEach(function (m) {
         h += '<button class="opt" style="margin-bottom:10px" onclick="App.fixEdit(\'' + esc(m.id) + '\')">' +
-          esc(fmtDay(m.start) + ' ' + fmtTime(m.start) + ' · ' + m.driver + ' · Trailer ' + m.trailer) +
+          esc(fmtDay(m.start) + ' ' + fmtTime(m.start) + (office ? ' · ' + m.driver : '') + ' · Trailer ' + m.trailer) +
           '<br><span style="font-weight:500;font-size:16px">' + esc((m.customer || '') + ' · ' + (m.job || '')) + ' · ' +
           (m.end ? 'Done' : '<b style="color:var(--red)">OPEN</b>') + '</span></button>';
       });
@@ -413,7 +415,7 @@ var App = {
     $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.fixList;
     var jobs = ['Drop off', 'Pick up', 'Swap'];
     $('main').innerHTML = '<h1>Fix this move</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
-      box('driver', 'Driver', m.driver) + box('truck', 'Truck', m.truck) +
+      (App.data.user.role === 'Office' ? box('driver', 'Driver', m.driver) : '') + box('truck', 'Truck', m.truck) +
       '<label class="f">Job</label><select id="x_job">' + jobs.map(function (j) { return '<option' + (j === m.job ? ' selected' : '') + '>' + j + '</option>'; }).join('') + '</select>' +
       box('trailer', 'Trailer #', m.trailer) + box('returnTrailer', 'Return trailer # (swap)', m.returnTrailer) + box('customer', 'Customer', m.customer) +
       box('start', 'Start', dt(m.start), 'datetime-local') + box('end', 'End (leave empty if the move is still going)', dt(m.end), 'datetime-local') +
@@ -426,8 +428,8 @@ var App = {
   fixSave: function (id) {
     var m = (App.fixMoves || []).filter(function (x) { return x.id === id; })[0];
     var d = {}, v = function (k) { return $('x_' + k).value.trim(); };
-    ['driver', 'truck', 'job', 'trailer', 'returnTrailer', 'customer', 'startMiles', 'endMiles', 'tollCount', 'damageNote'].forEach(function (k) {
-      if (v(k) !== String(m[k] === undefined || m[k] === null ? '' : m[k])) d[k] = v(k);
+    [App.data.user.role === 'Office' ? 'driver' : '', 'truck', 'job', 'trailer', 'returnTrailer', 'customer', 'startMiles', 'endMiles', 'tollCount', 'damageNote'].forEach(function (k) {
+      if (k && v(k) !== String(m[k] === undefined || m[k] === null ? '' : m[k])) d[k] = v(k);
     });
     if (d.job || d.customer) { var r = route(v('job'), v('customer')); d.from = r.from; d.to = r.to; }
     var t = function (k) { var x = v(k); return x ? new Date(x).getTime() : ''; };
@@ -932,8 +934,8 @@ var Mock = (function () {
     endMove: function (pin, d) { u(pin); moves.forEach(function (m) { if (m.id === d.id) { Object.keys(d).forEach(function (k) { m[k] = d[k]; });
       apply(m, d.end, false); lastMiles[m.truck] = Number(d.endMiles); } }); return { ok: true }; },
     uploadPhoto: function () { return { ok: true }; },
-    listMoves: function (pin) { if (u(pin).role !== 'Office') throw new Error('APP:Only the Office login can fix or delete moves.');
-      return moves.slice().sort(function (a, b) { return b.start - a.start; }).map(function (m) { return Object.assign({ returnTrailer: '', end: '' }, m); }); },
+    listMoves: function (pin) { var me = u(pin);
+      return moves.filter(function (m) { return me.role === 'Office' || (m.driver === me.name && m.start > Date.now() - 14 * 864e5); }).slice().sort(function (a, b) { return b.start - a.start; }).map(function (m) { return Object.assign({ returnTrailer: '', end: '' }, m); }); },
     editMove: function (pin, id, d) { u(pin); moves.forEach(function (m) { if (m.id === id) Object.keys(d).forEach(function (k) { m[k] = d[k]; }); }); return { ok: true }; },
     deleteMove: function (pin, id) { u(pin); moves = moves.filter(function (m) { return m.id !== id; }); return { ok: true }; },
     setReturnTrailer: function (pin, id, t) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) m.returnTrailer = t; }); return { ok: true }; },
