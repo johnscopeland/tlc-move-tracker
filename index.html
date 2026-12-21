@@ -58,7 +58,7 @@
   .opt.yes { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); } .opt.no { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
   .opt.other { color: var(--acc); font-weight: 600; border-style: dashed; }
   label.f { display: block; font-size: 16px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
-  input[type=text], input[type=number], input[type=date], input[type=time], input[type=tel], textarea {
+  input[type=text], input[type=number], input[type=date], input[type=time], input[type=tel], input[type=datetime-local], select, textarea {
     width: 100%; font-size: 26px; padding: 12px 14px; min-height: 56px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
   textarea { font-size: 19px; min-height: 110px; }
   input.bignum { font-size: 40px; font-weight: 700; letter-spacing: 2px; min-height: 76px; text-align: center; font-family: 'Barlow Condensed', 'Barlow', sans-serif; }
@@ -378,8 +378,82 @@ var App = {
     $('main').innerHTML = '<h1>Menu</h1>' +
       '<button class="opt" onclick="App.pickTruck()">Change truck' + (App.truck ? ' (now ' + esc(App.truck) + ')' : '') + '</button><br><br>' +
       '<button class="opt" onclick="App.load(\'Up to date\')">Refresh</button><br><br>' +
+      (App.data.user.role === 'Office' ? '<button class="opt" onclick="App.fixList()">Fix or delete a move</button><br><br>' : '') +
       '<button class="opt" onclick="App.signOut()">Sign out (different person)</button>' +
       '<p class="hint" style="margin-top:24px">Version ' + esc(App.data.version) + '</p>';
+  },
+
+  /* ---------- Office: fix or delete a move ---------- */
+  fixList: function () {
+    App.flow = null;
+    $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.home;
+    $('main').innerHTML = '<div class="spin">Loading moves…</div>';
+    call('listMoves', [App.pin]).then(function (list) {
+      App.fixMoves = list;
+      var h = '<h1>Fix or delete a move</h1><p class="hint">Newest first. Tap a move to change it or delete it.</p>';
+      if (!list.length) h += '<p>No moves yet.</p>';
+      list.forEach(function (m) {
+        h += '<button class="opt" style="margin-bottom:10px" onclick="App.fixEdit(\'' + esc(m.id) + '\')">' +
+          esc(fmtDay(m.start) + ' ' + fmtTime(m.start) + ' · ' + m.driver + ' · Trailer ' + m.trailer) +
+          '<br><span style="font-weight:500;font-size:16px">' + esc((m.customer || '') + ' · ' + (m.job || '')) + ' · ' +
+          (m.end ? 'Done' : '<b style="color:var(--red)">OPEN</b>') + '</span></button>';
+      });
+      $('main').innerHTML = h;
+    }, function (e) { $('main').innerHTML = '<div class="err">' + esc(appMsg(e) || 'Could not reach the office Sheet. Try again when you have signal.') + '</div>'; });
+  },
+
+  fixEdit: function (id, err) {
+    var m = (App.fixMoves || []).filter(function (x) { return x.id === id; })[0];
+    if (!m) return App.fixList();
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var dt = function (ms) { if (!ms) return ''; var t = new Date(ms); return t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + 'T' + p2(t.getHours()) + ':' + p2(t.getMinutes()); };
+    var box = function (key, label, val, type, mode) {
+      return '<label class="f">' + label + '</label><input id="x_' + key + '" type="' + (type || 'text') + '"' + (mode ? ' inputmode="' + mode + '"' : '') + ' value="' + esc(val === undefined || val === null ? '' : val) + '">';
+    };
+    $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = App.fixList;
+    var jobs = ['Drop off', 'Pick up', 'Swap'];
+    $('main').innerHTML = '<h1>Fix this move</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
+      box('driver', 'Driver', m.driver) + box('truck', 'Truck', m.truck) +
+      '<label class="f">Job</label><select id="x_job">' + jobs.map(function (j) { return '<option' + (j === m.job ? ' selected' : '') + '>' + j + '</option>'; }).join('') + '</select>' +
+      box('trailer', 'Trailer #', m.trailer) + box('returnTrailer', 'Return trailer # (swap)', m.returnTrailer) + box('customer', 'Customer', m.customer) +
+      box('start', 'Start', dt(m.start), 'datetime-local') + box('end', 'End (leave empty if the move is still going)', dt(m.end), 'datetime-local') +
+      box('startMiles', 'Start miles', m.startMiles, 'text', 'numeric') + box('endMiles', 'End miles', m.endMiles, 'text', 'numeric') +
+      box('tollCount', 'Number of tolls', m.tollCount, 'text', 'numeric') + box('damageNote', 'Driver notes', m.damageNote) +
+      '<button class="big navy" id="bFixSave" style="margin-top:22px" onclick="App.fixSave(\'' + esc(id) + '\')">SAVE CHANGES</button>' +
+      '<button class="opt other" style="text-align:center;margin-top:14px;color:var(--red)" onclick="App.fixDelete(\'' + esc(id) + '\')">Delete this move</button>';
+  },
+
+  fixSave: function (id) {
+    var m = (App.fixMoves || []).filter(function (x) { return x.id === id; })[0];
+    var d = {}, v = function (k) { return $('x_' + k).value.trim(); };
+    ['driver', 'truck', 'job', 'trailer', 'returnTrailer', 'customer', 'startMiles', 'endMiles', 'tollCount', 'damageNote'].forEach(function (k) {
+      if (v(k) !== String(m[k] === undefined || m[k] === null ? '' : m[k])) d[k] = v(k);
+    });
+    if (d.job || d.customer) { var r = route(v('job'), v('customer')); d.from = r.from; d.to = r.to; }
+    var t = function (k) { var x = v(k); return x ? new Date(x).getTime() : ''; };
+    var same = function (a, b) { return Math.floor((a || 0) / 60000) === Math.floor((b || 0) / 60000); };
+    if (!same(t('start'), m.start)) d.start = t('start');
+    if (!same(t('end'), m.end)) d.end = t('end');
+    if (!Object.keys(d).length) { App.flash = 'Nothing was changed.'; return App.home(); }
+    $('bFixSave').disabled = true; $('bFixSave').textContent = 'Saving…';
+    call('editMove', [App.pin, id, d]).then(function () { App.load('Move fixed. The Sheet is updated.'); },
+      function (e) { App.fixEdit(id, appMsg(e) || 'No signal. Nothing was saved, try again.'); });
+  },
+
+  fixDelete: function (id) {
+    var m = (App.fixMoves || []).filter(function (x) { return x.id === id; })[0];
+    $('hdrBtn').textContent = 'Back'; $('hdrBtn').onclick = function () { App.fixEdit(id); };
+    $('main').innerHTML = '<h1>Delete this move?</h1><div class="card"><div class="t">Trailer ' + esc(m.trailer) + ' · ' + esc(m.customer || '') + '</div>' +
+      '<div class="s">' + esc(m.driver + ' · ' + fmtDay(m.start) + ' at ' + fmtTime(m.start) + ' · ' + (m.end ? 'Done' : 'Still open')) + '</div></div>' +
+      '<p class="hint">The whole row comes out of the Sheet. This can\'t be undone in the app.</p>' +
+      '<button class="big stop" id="bDelYes" onclick="App.fixDeleteYes(\'' + esc(id) + '\')">YES, DELETE IT</button>' +
+      '<button class="opt other" style="text-align:center;margin-top:14px" onclick="App.fixEdit(\'' + esc(id) + '\')">No, keep it</button>';
+  },
+
+  fixDeleteYes: function (id) {
+    $('bDelYes').disabled = true; $('bDelYes').textContent = 'Deleting…';
+    call('deleteMove', [App.pin, id]).then(function () { App.load('Move deleted.'); },
+      function (e) { App.fixEdit(id, appMsg(e) || 'No signal. Nothing was deleted, try again.'); });
   },
 
   /** Trailer switched at the customer: pick the new trailer #, the move keeps going. */
@@ -858,6 +932,10 @@ var Mock = (function () {
     endMove: function (pin, d) { u(pin); moves.forEach(function (m) { if (m.id === d.id) { Object.keys(d).forEach(function (k) { m[k] = d[k]; });
       apply(m, d.end, false); lastMiles[m.truck] = Number(d.endMiles); } }); return { ok: true }; },
     uploadPhoto: function () { return { ok: true }; },
+    listMoves: function (pin) { if (u(pin).role !== 'Office') throw new Error('APP:Only the Office login can fix or delete moves.');
+      return moves.slice().sort(function (a, b) { return b.start - a.start; }).map(function (m) { return Object.assign({ returnTrailer: '', end: '' }, m); }); },
+    editMove: function (pin, id, d) { u(pin); moves.forEach(function (m) { if (m.id === id) Object.keys(d).forEach(function (k) { m[k] = d[k]; }); }); return { ok: true }; },
+    deleteMove: function (pin, id) { u(pin); moves = moves.filter(function (m) { return m.id !== id; }); return { ok: true }; },
     setReturnTrailer: function (pin, id, t) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) m.returnTrailer = t; }); return { ok: true }; },
     changeTrailer: function (pin, id, t, reefer) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) { if (!m.trailerWas) m.trailerWas = m.trailer; m.trailer = t; m.isReefer = reefer; } }); return { ok: true }; },
     pauseMove: function (pin, id, ms) { u(pin); moves.forEach(function (m) { if (m.id === id && !m.end) apply(m, ms, true); }); return { ok: true }; },
