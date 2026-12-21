@@ -235,8 +235,9 @@ function trailerMatches(typed, skip) {
   return out.slice(0, 6).map(function (x) { return x[1]; });
 }
 /** From / To are filled in from the job and the customer's usual place, so drivers are not asked. */
-function route(job, customer) {
-  var yard = App.data.yard || 'TLC yard', place = (App.data.custLoc || {})[customer] || customer || '';
+function route(job, customer, yard) {
+  yard = yard || App.data.yard || 'TLC yard';
+  var place = (App.data.custLoc || {})[customer] || customer || '';
   if (job === 'Pick up') return { from: place, to: yard };
   if (job === 'Swap') return { from: yard, to: place + ' and back' };
   return { from: yard, to: place };
@@ -251,6 +252,8 @@ function route(job, customer) {
 var START_STEPS = [
   { key: 'truck', ask: 'Which truck are you in?', type: 'choice', options: function () { return App.data.trucks; }, other: 'Different truck #', otherType: 'tel',
     when: function () { return !App.truck; } },
+  { key: 'startYard', ask: 'Which yard are you leaving from?', type: 'choice', grid: 2, options: function () { return App.data.yards || []; },
+    when: function () { return (App.data.yards || []).length > 0; } },
   { key: 'job', ask: "What's the job?", type: 'choice', options: function () { return [JOBS['Drop off'], JOBS['Pick up'], JOBS['Swap']]; },
     when: function (d) { return !d._sameJob; } },
   { key: 'trailer', ask: function (d) { return d.job === 'Pick up' ? 'Trailer # you are picking up' : 'Trailer # you are dropping off'; },
@@ -264,6 +267,9 @@ var START_STEPS = [
 ];
 
 var END_STEPS = [
+  { key: 'endYard', ask: 'Which yard are you back at?', type: 'choice', grid: 2, options: function () { return App.data.yards || []; },
+    hint: function (d, m) { return m.startYard ? 'You left from ' + m.startYard + '.' : ''; },
+    when: function () { return (App.data.yards || []).length > 0; } },
   { key: 'endMiles', ask: 'Ending miles', type: 'number',
     hint: function (d, m) { return m.startMiles ? 'You started at ' + fmtMiles(m.startMiles) + ' (Truck ' + m.truck + ').' : 'Type what the odometer says now.'; },
     check: function (d, m) {
@@ -434,6 +440,7 @@ var App = {
       (App.data.user.role === 'Office' ? box('driver', 'Driver', m.driver) : '') + box('truck', 'Truck', m.truck) +
       '<label class="f">Job</label><select id="x_job">' + jobs.map(function (j) { return '<option' + (j === m.job ? ' selected' : '') + '>' + j + '</option>'; }).join('') + '</select>' +
       box('trailer', 'Trailer #', m.trailer) + box('returnTrailer', 'Return trailer # (swap)', m.returnTrailer) + box('customer', 'Customer', m.customer) +
+      box('startYard', 'Start yard', m.startYard) + box('endYard', 'Return yard', m.endYard) +
       box('start', 'Start', dt(m.start), 'datetime-local') + box('end', 'End (leave empty if the move is still going)', dt(m.end), 'datetime-local') +
       box('startMiles', 'Start miles', m.startMiles, 'text', 'numeric') + box('endMiles', 'End miles', m.endMiles, 'text', 'numeric') +
       box('tollCount', 'Number of tolls', m.tollCount, 'text', 'numeric') + box('damageNote', 'Driver notes', m.damageNote) +
@@ -444,10 +451,10 @@ var App = {
   fixSave: function (id) {
     var m = (App.fixMoves || []).filter(function (x) { return x.id === id; })[0];
     var d = {}, v = function (k) { return $('x_' + k).value.trim(); };
-    [App.data.user.role === 'Office' ? 'driver' : '', 'truck', 'job', 'trailer', 'returnTrailer', 'customer', 'startMiles', 'endMiles', 'tollCount', 'damageNote'].forEach(function (k) {
+    [App.data.user.role === 'Office' ? 'driver' : '', 'truck', 'job', 'trailer', 'returnTrailer', 'customer', 'startYard', 'endYard', 'startMiles', 'endMiles', 'tollCount', 'damageNote'].forEach(function (k) {
       if (k && v(k) !== String(m[k] === undefined || m[k] === null ? '' : m[k])) d[k] = v(k);
     });
-    if (d.job || d.customer) { var r = route(v('job'), v('customer')); d.from = r.from; d.to = r.to; }
+    if (d.job || d.customer || d.startYard || d.endYard) { var r = route(v('job'), v('customer'), v('job') === 'Pick up' ? v('endYard') : v('startYard')); d.from = r.from; d.to = r.to; }
     var t = function (k) { var x = v(k); return x ? new Date(x).getTime() : ''; };
     var same = function (a, b) { return Math.floor((a || 0) / 60000) === Math.floor((b || 0) / 60000); };
     if (!same(t('start'), m.start)) d.start = t('start');
@@ -799,9 +806,9 @@ var App = {
     var rows = [], h;
     if (f.kind === 'start') {
       if (d.startMiles === undefined) d.startMiles = App.data.lastMiles[d.truck] || '';
-      var r = route(d.job, d.customer); d.from = r.from; d.to = r.to;
+      var r = route(d.job, d.customer, d.startYard); d.from = r.from; d.to = r.to;
       rows = [['Job', JOBS[d.job] || d.job], ['Trailer', d.trailer + (d.isReefer ? ' (reefer)' : '')], ['Customer', d.customer],
-        ['Route', d.from + ' → ' + d.to], ['Start', fmtDay(d.start) + ' ' + fmtTime(d.start) + (d.startTyped ? ' (typed in)' : '')]];
+        ['Route', d.from + ' → ' + d.to], ['Leaving from', d.startYard || App.data.yard || ''], ['Start', fmtDay(d.start) + ' ' + fmtTime(d.start) + (d.startTyped ? ' (typed in)' : '')]];
       h = '<div class="nav"><button class="back" onclick="App.back()">‹ Back</button></div><h1>Ready?</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
         '<div class="card" style="border-left-color:var(--navy)"><div class="s" style="margin:0">Truck ' + esc(d.truck) + ' starting miles</div>' +
         (d.startMiles
@@ -811,7 +818,7 @@ var App = {
       var miles = Number(d.endMiles) - Number(m.startMiles || 0);
       var ms = d.startTyped ? Object.assign({}, m, { start: d.start }) : m; // start the driver corrected here
       rows = d.notDone ? [['Result', d.notDone.toUpperCase() + (d.notDoneWhy ? ': ' + d.notDoneWhy : '')]] : [];
-      rows = rows.concat([['Trailer', m.trailer + ' · ' + (m.customer || '')],
+      rows = rows.concat([['Trailer', m.trailer + ' · ' + (m.customer || '')], ['Back at', d.endYard || ''],
         ['Time', (fmtDay(ms.start) !== fmtDay(Date.now()) ? fmtDay(ms.start) + ' ' : '') + fmtTime(ms.start) + (d.startTyped ? ' (typed in)' : '') + ' to ' +
           (fmtDay(d.end) !== fmtDay(ms.start) ? fmtDay(d.end) + ' ' : '') + fmtTime(d.end) + (d.endTyped ? ' (typed in)' : '') +
           ' (' + workedHours(ms, d.end) + ' hrs' + (pausedTotal(ms, d.end) ? ', ' + pausedTotal(ms, d.end) + ' min paused' : '') + ')'],
@@ -823,6 +830,7 @@ var App = {
       if (App.photos.length) rows.push(['Photos', App.photos.length]);
       h = '<div class="nav"><button class="back" onclick="App.back()">‹ Back</button></div><h1>All done?</h1>' + (err ? '<div class="err">' + esc(err) + '</div>' : '');
     }
+    rows = rows.filter(function (r) { return r[1] !== ''; });
     h += '<table class="sum">' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td' + (r[0] === 'Result' ? ' style="color:var(--red);font-weight:700"' : '') + '>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>' +
       (f.kind === 'end' ? '<button class="opt other" id="bNotDone" style="margin-top:14px;text-align:center">' +
         (d.notDone ? 'Undo: the job got done after all' : NOT_DONE_ASK[m.job] || NOT_DONE_ASK['Drop off']) + '</button>' : '') +
@@ -985,7 +993,7 @@ var Mock = (function () {
       var info = JSON.parse(JSON.stringify(lists.trailerInfo));
       moves.forEach(function (m) { if (!info[m.trailer]) info[m.trailer] = { reefer: !!m.isReefer, fhwa: '' }; });
       var last = mine.slice().sort(function (a, b) { return b.start - a.start; })[0];
-      return { version: 'draft preview', user: me, trucks: lists.trucks, customers: custs, custLoc: lists.custLoc, yard: 'TLC yard',
+      return { version: 'draft preview', user: me, trucks: lists.trucks, customers: custs, custLoc: lists.custLoc, yard: 'TLC yard', yards: ['TLC Shop', '510 Yard', 'Salem Yard', 'Zion Yard', 'Bradley Yard', 'BMC 3 Yard', 'P&G Yard', 'P&G Dock'],
         trailers: recent, trailerInfo: info, lastMiles: lastMiles, maxMiles: 1000, maxPauseMin: 30,
         lastJob: last ? { job: last.job, customer: last.customer } : null,
         open: moves.filter(function (m) { return !m.end && (me.role === 'Office' || m.driver === me.name); }) };
